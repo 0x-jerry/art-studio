@@ -70,3 +70,18 @@ export type ComfyStatus = {
   url?: string;
   version?: string;
 };
+
+export type ChatAttachmentRef = {
+  id: string;
+  url: string;
+  mime: string;
+  size: number;
+  name: string;
+};
+
+export type ChatConfig = {
+  configured: boolean;
+  model: string | null;
+  defaultWorkflow: string | null;
+  missing: string[];
+};

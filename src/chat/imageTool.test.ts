@@ -1,0 +1,159 @@
+import { expect, test } from "bun:test";
+import type { Generation } from "../db/types";
+import type { GenerateInput } from "../types";
+import {
+  createGenerationLimiter,
+  defaultWorkflowId,
+  executeImageTool,
+  imageWorkflows,
+  type ImageToolContext,
+} from "./imageTool";
+
+const GENERATION_ID = "123e4567-e89b-42d3-a456-426614174002";
+const ATTACHMENT_A = "123e4567-e89b-42d3-a456-426614174000.png";
+const ATTACHMENT_B = "123e4567-e89b-42d3-a456-426614174001.jpg";
+
+function makeGeneration(input: GenerateInput, seed = 42): Generation {
+  return {
+    id: GENERATION_ID,
+    prompt_id: null,
+    workflow: input.workflow ?? "qwen-turbo",
+    prompt: input.prompt ?? "",
+    negative_prompt: input.negative_prompt ?? "",
+    params: {
+      width: input.width ?? 1024,
+      height: input.height ?? 1024,
+      steps: input.steps ?? 8,
+      batch_size: input.batch_size ?? 1,
+      filename_prefix: input.filename_prefix ?? "chat",
+      ...(input.cfg !== undefined ? { cfg: input.cfg } : {}),
+      ...(input.resolution !== undefined ? { resolution: input.resolution } : {}),
+      ...(input.input_images ? { input_images: [].concat(input.input_images) } : {}),
+      ...(input.denoise !== undefined ? { denoise: input.denoise } : {}),
+    },
+    status: "queued",
+    progress: { value: 0, max: 1, node: null, percent: 0 },
+    seed: input.seed ?? seed,
+    images: [],
+    error: null,
+    created_at: "2026-01-01T00:00:00.000Z",
+    started_at: null,
+    completed_at: null,
+    updated_at: "2026-01-01T00:00:00.000Z",
+  };
+}
+
+function context(limit = 4): ImageToolContext {
+  return {
+    attachments: new Map([
+      [ATTACHMENT_A, { dataUrl: "data:image/png;base64,AAA", mime: "image/png", size: 3 }],
+      [ATTACHMENT_B, { dataUrl: "data:image/jpeg;base64,BBB", mime: "image/jpeg", size: 3 }],
+    ]),
+    limiter: createGenerationLimiter(limit),
+  };
+}
+
+test("exposes only image workflows and prefers qwen-turbo", () => {
+  const workflows = imageWorkflows();
+  expect(workflows.some((workflow) => workflow.id === "qwen-turbo")).toBe(true);
+  expect(workflows.some((workflow) => workflow.id === "wan22-5b")).toBe(false);
+  expect(defaultWorkflowId()).toBe("qwen-turbo");
+});
+
+test("defaults workflow and strips unknown fields", async () => {
+  const calls: GenerateInput[] = [];
+  const result = await executeImageTool(
+    { prompt: "  a cozy room  ", filename_prefix: "hack", length: 100 },
+    context(),
+    async (input) => {
+      calls.push(input);
+      return makeGeneration(input);
+    },
+  );
+  expect(result.ok).toBe(true);
+  expect(calls).toHaveLength(1);
+  expect(calls[0]).toEqual({ prompt: "a cozy room", workflow: "qwen-turbo" });
+});
+
+test("rejects invalid workflows and parameter bounds without queueing", async () => {
+  let calls = 0;
+  const submit = async (input: GenerateInput) => {
+    calls++;
+    return makeGeneration(input);
+  };
+  expect((await executeImageTool({ prompt: "x", workflow: "wan22-5b" }, context(), submit)).ok).toBe(false);
+  expect((await executeImageTool({ prompt: "x", width: 513 }, context(), submit)).ok).toBe(false);
+  expect((await executeImageTool({ prompt: "x", batch_size: 5 }, context(), submit)).ok).toBe(false);
+  expect((await executeImageTool({ prompt: "" }, context(), submit)).ok).toBe(false);
+  expect(calls).toBe(0);
+});
+
+test("maps attachment ids to data URLs and forwards edit parameters", async () => {
+  const calls: GenerateInput[] = [];
+  const result = await executeImageTool(
+    {
+      prompt: "watercolor edit",
+      workflow: "qwen-turbo",
+      input_image_ids: [ATTACHMENT_A, ATTACHMENT_B],
+      denoise: 0.5,
+      resolution: 1024,
+      seed: 7,
+    },
+    context(),
+    async (input) => {
+      calls.push(input);
+      return makeGeneration(input, 7);
+    },
+  );
+  expect(result).toMatchObject({ ok: true, generation_id: GENERATION_ID, seed: 7 });
+  expect(calls[0].input_images).toEqual([
+    "data:image/png;base64,AAA",
+    "data:image/jpeg;base64,BBB",
+  ]);
+  expect(calls[0].denoise).toBe(0.5);
+  expect(calls[0].resolution).toBe(1024);
+});
+
+test("omits input_images and denoise when no attachment is referenced", async () => {
+  const calls: GenerateInput[] = [];
+  await executeImageTool({ prompt: "plain", denoise: 0.5 }, context(), async (input) => {
+    calls.push(input);
+    return makeGeneration(input);
+  });
+  expect(calls[0].input_images).toBeUndefined();
+  expect(calls[0].denoise).toBeUndefined();
+});
+
+test("rejects unknown, duplicate and excessive attachment ids", async () => {
+  const submit = async (input: GenerateInput) => makeGeneration(input);
+  expect((await executeImageTool({ prompt: "x", input_image_ids: ["missing"] }, context(), submit)).ok).toBe(false);
+  expect(
+    (await executeImageTool({ prompt: "x", input_image_ids: [ATTACHMENT_A, ATTACHMENT_A] }, context(), submit)).ok,
+  ).toBe(false);
+  expect(
+    (
+      await executeImageTool(
+        { prompt: "x", workflow: "moss-turbo", input_image_ids: [ATTACHMENT_A, ATTACHMENT_B] },
+        context(),
+        submit,
+      )
+    ).ok,
+  ).toBe(false);
+});
+
+test("reserves generation slots synchronously and releases failures", async () => {
+  const ctx = context(1);
+  let shouldFail = true;
+  let calls = 0;
+  const submit = async (input: GenerateInput) => {
+    calls++;
+    if (shouldFail) throw new Error("queue failed");
+    return makeGeneration(input);
+  };
+  const failed = await executeImageTool({ prompt: "first" }, ctx, submit);
+  expect(failed).toEqual({ ok: false, error: "queue failed" });
+  shouldFail = false;
+  expect((await executeImageTool({ prompt: "second" }, ctx, submit)).ok).toBe(true);
+  expect((await executeImageTool({ prompt: "third" }, ctx, submit)).ok).toBe(false);
+  expect(calls).toBe(2);
+});

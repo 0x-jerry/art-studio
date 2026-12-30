@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useFloatingDetails } from "../floating";
 import type { ComfyStatus } from "../types";
+import { AppNav } from "./AppNav";
 import { EngineMenu } from "./EngineMenu";
 import { Icon } from "./Icon";
 import { Link } from "react-router";
@@ -58,6 +59,7 @@ export function Topbar({
           <span className="brand-name brand-name-short">Studio</span>
           <span className="brand-tag">Local</span>
         </Link>
+        <AppNav />
         <div className="topbar-actions">
           <EngineMenu
             comfyStatus={comfyStatus}

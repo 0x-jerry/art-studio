@@ -1,0 +1,62 @@
+import { createUIMessageStreamResponse, stepCountIs, streamText, toUIMessageStream, type ModelMessage, type UIMessage } from "ai";
+import { createChatModel, toSafeChatError, type LlmConfig } from "./config";
+import { createImageTool, defaultWorkflowId, editWorkflows, imageWorkflows } from "./imageTool";
+import { MAX_COMPLETION_STEPS } from "./protocol";
+
+export type PreparedChatTurn = {
+  config: LlmConfig;
+  messages: UIMessage[];
+  modelMessages: ModelMessage[];
+  tools: { generate_image: ReturnType<typeof createImageTool> };
+};
+
+function buildSystemPrompt(): string {
+  const workflows = imageWorkflows();
+  const edits = editWorkflows().map((workflow) => workflow.id);
+  const workflowList = workflows
+    .map(
+      (workflow) =>
+        `${workflow.id} (${workflow.name}; tags: ${workflow.tags.join(", ")}; max_input_images: ${workflow.max_input_images}; supports_denoise: ${workflow.supports_denoise})`,
+    )
+    .join("; ");
+  return [
+    "You are Art Studio's image-generation assistant. Help the user create and edit images.",
+    `Available image workflows: ${workflowList || "none"}.`,
+    `Default workflow: ${defaultWorkflowId() ?? "none"}.`,
+    `Workflows that accept reference images: ${edits.join(", ") || "none"}.`,
+    "Call generate_image when the user asks to create an image or edit/reference an attached image.",
+    "Use exact workflow ids from the list. When input_image_ids are supplied, choose an i2i workflow. Omit optional parameters unless the user asked for them.",
+    "Only use attachment ids that appear in the conversation as [Attached image id: ...]. Never invent ids.",
+    "denoise is ignored by reference-edit workflows; use resolution only when relevant.",
+    "The tool queues the generation and returns immediately. Summarize what was queued (prompt, workflow, seed) without claiming the image is finished.",
+    "Reply in the user's language. Do not mention internal tool or schema details.",
+  ].join("\n");
+}
+
+export function createChatAgentResponse(
+  input: PreparedChatTurn,
+  options: { signal?: AbortSignal; model?: ReturnType<typeof createChatModel> },
+): Response {
+  const result = streamText({
+    model: options.model ?? createChatModel(input.config),
+    system: buildSystemPrompt(),
+    messages: input.modelMessages,
+    tools: input.tools,
+    toolChoice: "auto",
+    stopWhen: stepCountIs(MAX_COMPLETION_STEPS),
+    abortSignal: options.signal,
+    onError: () => {},
+  });
+
+  const stream = toUIMessageStream({
+    stream: result.stream,
+    tools: input.tools,
+    originalMessages: input.messages,
+    onError: toSafeChatError,
+  });
+
+  return createUIMessageStreamResponse({
+    stream,
+    headers: { "Cache-Control": "no-cache" },
+  });
+}

@@ -20,6 +20,10 @@ const server = Bun.serve({
     "/history/": {
       GET: () => new Response(null, { status: 308, headers: { Location: "/history" } }),
     },
+    "/chat": indexHtml,
+    "/chat/": {
+      GET: () => new Response(null, { status: 308, headers: { Location: "/chat" } }),
+    },
     ...apiRoutes,
     "/api/shutdown": {
       POST: () => {

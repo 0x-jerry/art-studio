@@ -1,0 +1,118 @@
+import { expect, test } from "bun:test";
+import {
+  ChatValidationError,
+  MAX_MESSAGE_CHARS,
+  attachmentIdFromUrl,
+  isSafeAttachmentId,
+  parseChatRequest,
+} from "./protocol";
+
+const IMAGE_ID = "123e4567-e89b-12d3-a456-426614174000.png";
+const IMAGE_ID_2 = "123e4567-e89b-42d3-a456-426614174001.jpg";
+const GENERATION_ID = "123e4567-e89b-42d3-a456-426614174002";
+
+function userMessage(parts: unknown[], id = "u1") {
+  return { id, role: "user", parts };
+}
+
+test("accepts valid user and assistant UIMessage histories", () => {
+  const parsed = parseChatRequest({
+    messages: [
+      userMessage([
+        { type: "text", text: "make it blue" },
+        { type: "file", mediaType: "image/png", url: `/api/chat/images/${IMAGE_ID}`, filename: "ref.png" },
+      ]),
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          { type: "step-start" },
+          {
+            type: "tool-generate_image",
+            toolCallId: "call-1",
+            state: "output-available",
+            input: { prompt: "make it blue", workflow: "qwen-turbo", unknown: "drop" },
+            output: { ok: true, generation_id: GENERATION_ID, status: "queued" },
+          },
+        ],
+      },
+      userMessage([{ type: "text", text: "next" }], "u2"),
+    ],
+  });
+  expect(parsed.messages).toHaveLength(3);
+  const toolPart = parsed.messages[1].parts[1] as { input: Record<string, unknown> };
+  expect(toolPart.input).toEqual({ prompt: "make it blue", workflow: "qwen-turbo" });
+  expect(attachmentIdFromUrl(`/api/chat/images/${IMAGE_ID}`)).toBe(IMAGE_ID);
+  expect(isSafeAttachmentId(IMAGE_ID)).toBe(true);
+});
+
+test("rejects malformed roles, parts, URLs and limits", () => {
+  expect(() => parseChatRequest({})).toThrow(ChatValidationError);
+  expect(() => parseChatRequest({ messages: [] })).toThrow(ChatValidationError);
+  expect(() => parseChatRequest({ messages: [{ id: "s1", role: "system", parts: [{ type: "text", text: "x" }] }] })).toThrow(ChatValidationError);
+  expect(() => parseChatRequest({ messages: [userMessage([{ type: "text", text: "x" }]), { id: "a1", role: "assistant", parts: [{ type: "text", text: "ok" }] }] })).toThrow(ChatValidationError);
+  expect(() => parseChatRequest({ messages: [userMessage([{ type: "image", url: "x" }])] })).toThrow(ChatValidationError);
+  expect(() => parseChatRequest({ messages: [userMessage([{ type: "file", mediaType: "image/png", url: "https://evil.test/x.png" }])] })).toThrow(ChatValidationError);
+  expect(() => parseChatRequest({ messages: [userMessage([{ type: "text", text: "x".repeat(MAX_MESSAGE_CHARS + 1) }])] })).toThrow(ChatValidationError);
+  expect(() =>
+    parseChatRequest({
+      messages: [
+        userMessage(
+          Array.from({ length: 5 }, (_, index) => ({
+            type: "file",
+            mediaType: "image/png",
+            url: `/api/chat/images/${IMAGE_ID}`,
+            filename: `${index}.png`,
+          })),
+        ),
+      ],
+    }),
+  ).toThrow(ChatValidationError);
+  expect(() =>
+    parseChatRequest({
+      messages: [
+        userMessage([{ type: "text", text: "look" }]),
+        {
+          id: "a1",
+          role: "assistant",
+          parts: [
+            {
+              type: "tool-generate_image",
+              toolCallId: "call-1",
+              state: "output-available",
+              input: { prompt: "x" },
+              output: { ok: true, generation_id: "not-a-generation" },
+            },
+          ],
+        },
+        userMessage([{ type: "text", text: "next" }], "u2"),
+      ],
+    }),
+  ).toThrow(ChatValidationError);
+});
+
+test("rejects unknown tool parts and more than eight unique attachments", () => {
+  expect(() =>
+    parseChatRequest({
+      messages: [
+        userMessage([{ type: "text", text: "x" }]),
+        { id: "a1", role: "assistant", parts: [{ type: "tool-other", toolCallId: "c", state: "output-available" }] },
+      ],
+    }),
+  ).toThrow(ChatValidationError);
+
+  const ids = Array.from({ length: 9 }, (_, index) => {
+    const suffix = String(index).padStart(12, "0");
+    return `123e4567-e89b-42d3-a456-${suffix}.png`;
+  });
+  expect(() =>
+    parseChatRequest({
+      messages: [
+        userMessage(ids.slice(0, 4).map((id) => ({ type: "file", mediaType: "image/png", url: `/api/chat/images/${id}` }))),
+        userMessage(ids.slice(4, 8).map((id) => ({ type: "file", mediaType: "image/png", url: `/api/chat/images/${id}` })), "u2"),
+        userMessage([{ type: "file", mediaType: "image/png", url: `/api/chat/images/${ids[8]}` }], "u3"),
+      ],
+    }),
+  ).toThrow(ChatValidationError);
+  expect(attachmentIdFromUrl(`/api/chat/images/${IMAGE_ID_2}`)).toBe(IMAGE_ID_2);
+});

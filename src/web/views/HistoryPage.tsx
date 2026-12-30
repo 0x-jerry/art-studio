@@ -6,7 +6,7 @@ import { HistorySection } from "../components/HistorySection";
 import { Lightbox, type LightboxItem } from "../components/Lightbox";
 import { Topbar } from "../components/Topbar";
 import { fallbackWorkflowName } from "../generation";
-import { useComfyStatus } from "../hooks/useComfyStatus";
+import { useAppChrome } from "../hooks/useAppChrome";
 import { useGenerations } from "../hooks/useGenerations";
 import { useWorkflows } from "../hooks/useWorkflows";
 import type { WorkflowOption } from "../types";
@@ -34,20 +34,21 @@ export function HistoryPage() {
     remove,
   } = useGenerations({ workflow: workflowFilter, date: dateFilter });
   const {
-    status: comfyStatus,
-    error: comfyError,
+    comfyStatus,
+    comfyError,
     pendingAction,
-    toggle,
+    toggleComfy,
     imageVersion,
-    refresh: refreshComfy,
-  } = useComfyStatus();
+    refreshComfy,
+    shuttingDown,
+    shutdownServer,
+  } = useAppChrome();
   const [preview, setPreview] = useState<{ generationId: string; filename: string } | null>(null);
   const [errorViewId, setErrorViewId] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [shuttingDown, setShuttingDown] = useState(false);
 
   useEffect(() => {
     setDiscoveredWorkflows((current) => {
@@ -183,17 +184,6 @@ export function HistoryPage() {
     setDeleteError(null);
   }
 
-  async function shutdownServer() {
-    if (shuttingDown) return;
-    if (!window.confirm("Shut down the server? ComfyUI will also be stopped.")) return;
-    setShuttingDown(true);
-    try {
-      await fetch("/api/shutdown", { method: "POST" });
-    } catch {
-      setShuttingDown(false);
-    }
-  }
-
   async function deleteSelected() {
     const ids = Array.from(selectedIds);
     if (ids.length === 0 || deleting) return;
@@ -220,7 +210,7 @@ export function HistoryPage() {
           comfyStatus={comfyStatus}
           comfyError={comfyError}
           comfyPendingAction={pendingAction}
-          onToggleComfy={toggle}
+          onToggleComfy={toggleComfy}
           onRefresh={() => {
             refreshGenerations();
             refreshComfy();

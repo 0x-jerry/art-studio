@@ -11,7 +11,7 @@ import {
   topmostTextAt,
   translateAnnotation,
   type Annotation,
-} from "./annotation";
+} from "./index";
 
 interface Call {
   method: string;

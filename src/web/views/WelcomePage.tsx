@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Link } from "react-router";
+import { AppNav } from "../components/AppNav";
 import { Icon } from "../components/Icon";
 import { ThemeToggle } from "../components/ThemeToggle";
 
@@ -19,6 +20,7 @@ export function WelcomePage() {
           <span className="brand-name brand-name-short">Studio</span>
           <span className="brand-tag">Local</span>
         </Link>
+        <AppNav />
         <ThemeToggle />
       </header>
       <main className="welcome-main">

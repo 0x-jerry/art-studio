@@ -1,4 +1,4 @@
-import type { Generation } from "./types";
+import type { Generation } from "../types";
 
 export function isActive(generation: Generation): boolean {
   return generation.status === "queued" || generation.status === "running";

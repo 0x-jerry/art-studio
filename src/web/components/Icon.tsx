@@ -21,7 +21,8 @@ export type IconName =
   | "sliders"
   | "play"
   | "alert"
-  | "edit";
+  | "edit"
+  | "chat";
 
 export interface IconProps {
   name: IconName;
@@ -146,6 +147,12 @@ export function Icon({ name, size = 18, strokeWidth = 1.8 }: IconProps) {
         <>
           <path d="M12 20h9" />
           <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+        </>
+      )}
+      {name === "chat" && (
+        <>
+          <path d="M21 11.5a8 8 0 0 1-8 8H7l-4 2 1.2-5.2A8 8 0 1 1 21 11.5Z" />
+          <path d="M8.5 11.5h7M8.5 8.5h4" />
         </>
       )}
     </svg>

@@ -13,6 +13,7 @@ import { isSafeFilename, isVideoFilename, parseRangeHeader } from "../media";
 import type { GenerateInput } from "../types";
 import { listWorkflows } from "../workflows";
 import { ValidationError } from "../workflows/params";
+import { chatFallback, chatRoutes } from "./chatRoutes";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -53,6 +54,7 @@ export const apiRoutes = {
   "/health": { GET: api(() => json({ status: "ok" })) },
   "/api": { GET: api(() => json({ name: "artstudio", status: "ok" })) },
   "/api/workflows": { GET: api(() => json({ workflows: listWorkflows() })) },
+  ...chatRoutes,
 
   "/api/comfy/status": {
     GET: api(async () => json(await getComfyStatus())),
@@ -219,6 +221,10 @@ export const apiRoutes = {
 };
 
 export function fallbackResponse(req: Bun.BunRequest<string>): Response {
+  const pathname = new URL(req.url).pathname;
+  if (pathname === "/api/chat" || pathname.startsWith("/api/chat/")) {
+    return chatFallback(req);
+  }
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }

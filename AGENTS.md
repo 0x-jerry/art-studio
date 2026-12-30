@@ -12,6 +12,8 @@ Generate and inspect images through the app API at http://127.0.0.1:8080 instead
 - Input: `ComfyUI\input`, Output: `ComfyUI\output` (`COMFYUI_OUTPUT_DIR` overrides; `COMFYUI_OUTPU_DIR` is accepted as an alias)
 - Models: `models\` (wired via `ComfyUI\extra_model_paths.yaml`)
 - Workflow presets live in `src/workflows\`; each owns its model, encoder and VAE pairings. Never mix families.
+- Chat LLM: OpenAI-compatible Chat Completions with tool calling and image content parts for attachments. Configure `LLM_BASE_URL`, `LLM_MODEL`, and optional `LLM_API_KEY` (local providers may omit the key). Uploaded chat images live under `CHAT_UPLOAD_DIR` (default `data/chat-uploads`).
+- Chat dependencies: `ai`, `@ai-sdk/react`, `@ai-sdk/openai-compatible`, and `zod`. The AI SDK owns the agent loop and UI message stream; changing its major version may require updating `useChat`/tool APIs.
 
 ## Start servers
 
@@ -43,6 +45,10 @@ Base URL: `http://127.0.0.1:8080`
 | GET | `/api/generations?limit=50&offset=0` | Recent generations |
 | GET | `/api/image?filename=&format=png|webp&quality=1-100` | Fetch an output image compressed via Bun.Image (default `webp`, quality 95; PNG maps quality to zlib level 0–9) |
 | GET | `/api/video?filename=` | Fetch an output video (supports Range requests) |
+| GET | `/api/chat/config` | Chat config: `{configured, model, defaultWorkflow, missing}` (same-origin only) |
+| POST | `/api/chat` | Stream an AI SDK UI message response (SSE `data:` frames, not custom NDJSON); body `{messages: UIMessage[]}`; 400 invalid, 503 not configured (same-origin only) |
+| POST | `/api/chat/images` | Upload 1–4 raster images (`images` multipart field; PNG/JPEG/WebP/GIF/BMP, max 20 MB each); returns `{images:[{id,url,mime,size,name}]}`; 400 invalid, 413 too large (same-origin only) |
+| GET | `/api/chat/images/:id` | Serve an uploaded chat image with `X-Content-Type-Options: nosniff`; 400 invalid id, 404 missing (same-origin only) |
 
 Workflow ids: `qwen-turbo`, `qwen-base`, `ideogram-4.6`, `flux3-klein`, `moss-turbo`, `z-image-turbo`, `wan22-5b`. Call `/api/workflows` for current defaults and input limits.
 
@@ -158,6 +164,16 @@ Preview transparent PNGs on a dark/checkered background (for example in the web 
 4. **Final high-res**: larger `width`/`height` and/or more steps with the approved seed. Distinct `filename_prefix`; verify the downloaded file.
 
 Record best seed, prompt, workflow and settings with outputs. Failed generations expose details in `error`.
+
+### Chat
+
+`/chat` is an AI chat page backed by an OpenAI-compatible model. The AI SDK owns the server agent loop (`streamText`, `tool`, `stepCountIs`, `toUIMessageStream`) and the client chat UI (`useChat`, `DefaultChatTransport`). The `generate_image` tool calls `submitGeneration` directly and returns as soon as the generation is queued; the browser polls `GET /api/generations/:id` and shows progress and finished images in the conversation.
+
+- Only image workflows are exposed to the tool (`t2i` and not `t2v`/`i2v`), so `wan22-5b` is excluded. Attached images can be passed via `input_image_ids` to `i2i` workflows with `max_input_images > 0`.
+- Limits: 40 messages, 8,000 chars per message, 40,000 total chars, 4 attachments per message, 8 unique attachments and 30 MB per turn, 4 completion steps, 4 successful generations per turn, and tool `batch_size` max 4.
+- Uploads are validated by MIME type and magic bytes; SVG/HTML are rejected. Chat endpoints are same-origin only and do not return wildcard CORS headers.
+- Transcripts (UIMessages plus per-message status, without image bytes) are stored in `localStorage` under `artstudio-chat-v1`; uploaded files live under `CHAT_UPLOAD_DIR`. Missing attachments or deleted generations degrade to placeholders/notes.
+- Stop aborts the model request and marks the message stopped, but does not cancel a generation that was already queued in ComfyUI.
 
 ## Notes
 

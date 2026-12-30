@@ -101,7 +101,8 @@ export async function prepareChatTurn(body: unknown): Promise<PreparedChatTurn> 
         }
       } else if (
         (part.type === "tool-generate_image" || part.type === "tool-read_image") &&
-        (part.state === "output-available" || part.state === "output-error")
+        (part.state === "output-available" || part.state === "output-error") &&
+        (part as { preliminary?: boolean }).preliminary !== true
       ) {
         parts.push(part);
       }

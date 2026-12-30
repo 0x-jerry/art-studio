@@ -201,3 +201,61 @@ test("discard aborts an active turn without persisting further snapshots", async
   expect(store.saves.length).toBe(savesBeforeDiscard);
   expect(store.conversations.get("c1")?.messages.some((m) => m.role === "assistant")).toBe(false);
 });
+
+test("exposes the generation id in the active conversation while the tool waits", async () => {
+  const store = createStore();
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const turn = prepared();
+  turn.tools.generate_image = createImageTool(
+    {
+      attachments: new Map(),
+      limiter: createGenerationLimiter(4),
+      pollIntervalMs: 1,
+      getGeneration: async (id) => {
+        await gate;
+        return { ...fakeGeneration({ prompt: "a fox" }), id, status: "completed" };
+      },
+    },
+    async (input) => fakeGeneration(input),
+  );
+  const model = new MockLanguageModelV4({
+    doStream: [
+      {
+        stream: convertArrayToReadableStream([
+          { type: "stream-start", warnings: [] },
+          {
+            type: "tool-call",
+            toolCallId: "call-1",
+            toolName: "generate_image",
+            input: JSON.stringify({ prompt: "a fox" }),
+          },
+          { type: "finish", usage, finishReason: { unified: "tool-calls", raw: undefined } },
+        ] as never),
+      },
+      textStream(["ready"]),
+    ],
+  });
+  const manager = managerWith(model, store);
+  manager.start("c1", turn);
+  await waitFor(() => {
+    const assistant = lastAssistant(manager.getActiveView("c1"));
+    return Boolean(
+      assistant?.parts.some(
+        (part) =>
+          part.type === "tool-generate_image" &&
+          part.state === "output-available" &&
+          part.preliminary === true &&
+          (part.output as { generation_id?: string } | undefined)?.generation_id === GENERATION_ID,
+      ),
+    );
+  });
+  release();
+  await waitFor(() => !manager.isActive("c1"));
+  const assistant = lastAssistant(store.conversations.get("c1"));
+  const toolPart = assistant?.parts.find((part) => part.type === "tool-generate_image");
+  expect(toolPart?.state).toBe("output-available");
+  expect(toolPart?.preliminary).toBeFalsy();
+});

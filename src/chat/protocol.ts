@@ -288,6 +288,7 @@ function sanitizePart(
         state: "output-available",
         input,
         output: sanitizeToolOutput(raw.output),
+        ...(raw.preliminary === true ? { preliminary: true } : {}),
       } as UIMessage["parts"][number],
       textChars: 0,
       fileId: null,

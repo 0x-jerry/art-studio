@@ -119,6 +119,7 @@ function sanitizePart(raw: unknown, role: "user" | "assistant"): UIMessage["part
       state: "output-available",
       input,
       output,
+      ...(raw.preliminary === true ? { preliminary: true } : {}),
     } as UIMessage["parts"][number];
   }
   return null;

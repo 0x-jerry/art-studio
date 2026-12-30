@@ -65,8 +65,7 @@ function generateImageTone(
   status: string | null,
 ): ChatToolTone {
   if (error) return "error";
-  if (pending) return "pending";
-  if (status === "queued" || status === "running") return "neutral";
+  if (pending || status === "queued" || status === "running") return "pending";
   return "success";
 }
 
@@ -217,11 +216,9 @@ export function ChatMessageList({
                     typeof output?.status === "string" ? output.status : null;
                   const stateLabel = toolError
                     ? "Failed"
-                    : pending
+                    : pending || outputStatus === "queued" || outputStatus === "running"
                       ? "Running"
-                      : outputStatus === "queued" || outputStatus === "running"
-                        ? "Queued"
-                        : "Done";
+                      : "Done";
                   let body: ReactNode = null;
                   if (generationId) {
                     const generation = generations.get(generationId);

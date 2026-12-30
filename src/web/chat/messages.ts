@@ -15,6 +15,7 @@ export type GenerateImageToolPart = {
   input?: unknown;
   output?: unknown;
   errorText?: string;
+  preliminary?: boolean;
 };
 
 export type ReadImageToolPart = Omit<GenerateImageToolPart, "type"> & {

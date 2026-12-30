@@ -150,6 +150,7 @@ test("executes generate_image once and continues to a final text response", asyn
   expect(calls).toHaveLength(1);
   expect(calls[0]).toEqual({ prompt: "a red fox", workflow: "qwen-turbo" });
   expect(body).toContain(GENERATION_ID);
+  expect(body).toContain('"preliminary":true');
   expect(body).toContain("Queued the fox.");
   expect(model.doStreamCalls).toHaveLength(2);
 });

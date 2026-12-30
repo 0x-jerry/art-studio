@@ -6,6 +6,7 @@ import {
   defaultWorkflowId,
   executeImageTool,
   imageWorkflows,
+  streamImageTool,
   type ImageToolContext,
 } from "./imageTool";
 
@@ -245,4 +246,22 @@ test("stops waiting when the turn is aborted", async () => {
   );
   expect(result).toEqual({ ok: false, error: "Stopped while waiting for the generation to finish" });
   expect(polls).toBe(1);
+});
+
+test("streams the generation id before waiting for completion", async () => {
+  const input: GenerateInput = { prompt: "a fox", workflow: "qwen-turbo" };
+  let polls = 0;
+  const ctx = context(4, {
+    pollIntervalMs: 1,
+    getGeneration: () => makeGeneration(input, 42, ++polls < 2 ? "running" : "completed"),
+  });
+  const outputs = [];
+  for await (const output of streamImageTool({ prompt: "a fox" }, ctx, async () =>
+    makeGeneration(input, 42, "queued"),
+  )) {
+    outputs.push(output);
+  }
+  expect(outputs).toHaveLength(2);
+  expect(outputs[0]).toMatchObject({ ok: true, generation_id: GENERATION_ID, status: "queued" });
+  expect(outputs[1]).toMatchObject({ ok: true, generation_id: GENERATION_ID, status: "completed" });
 });

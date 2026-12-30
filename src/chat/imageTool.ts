@@ -154,54 +154,75 @@ async function waitForGeneration(
   return current;
 }
 
-export async function executeImageTool(
+function successResult(generation: Generation, message: string): ImageToolResult {
+  return {
+    ok: true,
+    generation_id: generation.id,
+    status: generation.status,
+    workflow: generation.workflow,
+    seed: generation.seed,
+    params: summarizeParams(generation.params),
+    message,
+  };
+}
+
+export async function* streamImageTool(
   rawArgs: unknown,
   context: ImageToolContext,
   submit?: SubmitGeneration,
   signal?: AbortSignal,
-): Promise<ImageToolResult> {
+): AsyncGenerator<ImageToolResult> {
   const parsed = imageToolInputSchema.safeParse(rawArgs);
   if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid tool arguments" };
+    yield { ok: false, error: parsed.error.issues[0]?.message ?? "Invalid tool arguments" };
+    return;
   }
   const args: ToolInput = parsed.data;
   const workflowId = args.workflow ?? defaultWorkflowId();
   if (!workflowId) {
-    return { ok: false, error: "No image workflow is available" };
+    yield { ok: false, error: "No image workflow is available" };
+    return;
   }
   const workflow = imageWorkflows().find((item) => item.id === workflowId);
   if (!workflow) {
-    return { ok: false, error: `Unknown image workflow: ${workflowId}` };
+    yield { ok: false, error: `Unknown image workflow: ${workflowId}` };
+    return;
   }
 
   const inputIds = args.input_image_ids ?? [];
   let inputImages: string[] | undefined;
   if (inputIds.length > 0) {
     if (new Set(inputIds).size !== inputIds.length) {
-      return { ok: false, error: "input_image_ids must not contain duplicates" };
+      yield { ok: false, error: "input_image_ids must not contain duplicates" };
+      return;
     }
     const missing = inputIds.find((id) => !context.attachments.has(id));
     if (missing) {
-      return { ok: false, error: `Unknown attachment id: ${missing}` };
+      yield { ok: false, error: `Unknown attachment id: ${missing}` };
+      return;
     }
     if (!editWorkflows().some((item) => item.id === workflow.id)) {
-      return { ok: false, error: `Workflow ${workflow.id} does not accept input images` };
+      yield { ok: false, error: `Workflow ${workflow.id} does not accept input images` };
+      return;
     }
     if (inputIds.length > workflow.max_input_images) {
-      return {
+      yield {
         ok: false,
         error: `Workflow ${workflow.id} supports at most ${workflow.max_input_images} input image(s)`,
       };
+      return;
     }
     inputImages = inputIds.map((id) => context.attachments.get(id)!.dataUrl);
   }
 
   if (args.steppe_scale !== undefined && args.steppe_scale > 1 && workflow.steppe_scales.length === 0) {
-    return { ok: false, error: `Workflow ${workflow.id} does not support steppe_scale` };
+    yield { ok: false, error: `Workflow ${workflow.id} does not support steppe_scale` };
+    return;
   }
 
   if (!context.limiter.tryReserve()) {
-    return { ok: false, error: "Generation limit reached for this turn" };
+    yield { ok: false, error: "Generation limit reached for this turn" };
+    return;
   }
 
   const input: GenerateInput = {
@@ -224,45 +245,71 @@ export async function executeImageTool(
       : {}),
   };
 
+  let submitted: Generation;
   try {
-    const submitted = await (await resolveSubmit(submit))(input);
-    const settled = await waitForGeneration(submitted, context, signal);
-    if (settled === "aborted") {
-      return { ok: false, error: "Stopped while waiting for the generation to finish" };
-    }
-    if (!settled) {
-      context.limiter.release();
-      return { ok: false, error: `Generation ${submitted.id} was not found while waiting` };
-    }
-    if (settled.status === "failed") {
-      context.limiter.release();
-      return {
-        ok: false,
-        error: settled.error ? `Generation failed: ${settled.error}`.slice(0, 2000) : "Generation failed",
-      };
-    }
-    return {
-      ok: true,
-      generation_id: settled.id,
-      status: settled.status,
-      workflow: settled.workflow,
-      seed: settled.seed,
-      params: summarizeParams(settled.params),
-      message: `Generation completed with ${settled.images.length} image(s). Use read_image to inspect the result.`,
-    };
+    submitted = await (await resolveSubmit(submit))(input);
   } catch (error) {
     context.limiter.release();
-    return {
+    yield {
       ok: false,
       error: error instanceof Error ? error.message : "Failed to queue generation",
     };
+    return;
   }
+
+  yield successResult(submitted, "Image generation is running.");
+  let settled: Generation | "aborted" | null;
+  try {
+    settled = await waitForGeneration(submitted, context, signal);
+  } catch (error) {
+    context.limiter.release();
+    yield {
+      ok: false,
+      error: error instanceof Error ? error.message : "Failed to wait for the generation",
+    };
+    return;
+  }
+  if (settled === "aborted") {
+    context.limiter.release();
+    yield { ok: false, error: "Stopped while waiting for the generation to finish" };
+    return;
+  }
+  if (!settled) {
+    context.limiter.release();
+    yield { ok: false, error: `Generation ${submitted.id} was not found while waiting` };
+    return;
+  }
+  if (settled.status === "failed") {
+    context.limiter.release();
+    yield {
+      ok: false,
+      error: settled.error ? `Generation failed: ${settled.error}`.slice(0, 2000) : "Generation failed",
+    };
+    return;
+  }
+  yield successResult(
+    settled,
+    `Generation completed with ${settled.images.length} image(s). Use read_image to inspect the result.`,
+  );
+}
+
+export async function executeImageTool(
+  rawArgs: unknown,
+  context: ImageToolContext,
+  submit?: SubmitGeneration,
+  signal?: AbortSignal,
+): Promise<ImageToolResult> {
+  let result: ImageToolResult | undefined;
+  for await (const output of streamImageTool(rawArgs, context, submit, signal)) {
+    result = output;
+  }
+  return result!;
 }
 
 export function createImageTool(context: ImageToolContext, submit?: SubmitGeneration) {
   return tool({
     description: IMAGE_TOOL_DESCRIPTION,
     inputSchema: imageToolInputSchema,
-    execute: (input, options) => executeImageTool(input, context, submit, options?.abortSignal),
+    execute: (input, options) => streamImageTool(input, context, submit, options?.abortSignal),
   });
 }

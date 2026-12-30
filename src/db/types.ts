@@ -73,6 +73,7 @@ export type GenerationQuery = {
   offset: number;
   workflow?: string;
   date?: string;
+  status?: "completed" | "failed";
 };
 
 export type GenerationPage = {

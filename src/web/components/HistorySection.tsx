@@ -6,6 +6,7 @@ import { HistoryCard } from "./HistoryCard";
 import { Icon } from "./Icon";
 import { Pagination } from "./Pagination";
 import { SelectionDock } from "./SelectionDock";
+import { StatusFilter } from "./StatusFilter";
 import { WorkflowFilter } from "./WorkflowFilter";
 
 export interface HistorySectionProps {
@@ -16,6 +17,7 @@ export interface HistorySectionProps {
   loadError: boolean;
   workflowFilter: string;
   dateFilter: string;
+  statusFilter: string;
   filtered: boolean;
   page: number;
   totalPages: number;
@@ -25,6 +27,7 @@ export interface HistorySectionProps {
   workflowName: (id: string) => string;
   onWorkflowFilterChange: (value: string) => void;
   onDateFilterChange: (value: string) => void;
+  onStatusFilterChange: (value: string) => void;
   onClearFilters: () => void;
   onClearSelection: () => void;
   onPageChange: (page: number) => void;
@@ -45,6 +48,7 @@ export function HistorySection({
   loadError,
   workflowFilter,
   dateFilter,
+  statusFilter,
   filtered,
   page,
   totalPages,
@@ -54,6 +58,7 @@ export function HistorySection({
   workflowName,
   onWorkflowFilterChange,
   onDateFilterChange,
+  onStatusFilterChange,
   onClearFilters,
   onClearSelection,
   onPageChange,
@@ -96,6 +101,7 @@ export function HistorySection({
             onChange={onWorkflowFilterChange}
           />
           <DateFilter value={dateFilter} onChange={onDateFilterChange} />
+          <StatusFilter value={statusFilter} onChange={onStatusFilterChange} />
         </aside>
 
         <div className="history-content">
@@ -181,7 +187,7 @@ export function HistorySection({
                   </strong>
                   <span>
                     {filtered
-                      ? "Try a different workflow or date, or clear the filters to see everything."
+                      ? "Try a different workflow, status or date, or clear the filters to see everything."
                       : "New images and videos will appear here as soon as they are generated."}
                   </span>
                   {filtered && (

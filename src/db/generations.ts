@@ -196,6 +196,10 @@ export function listGenerations(query: GenerationQuery): GenerationPage {
     clauses.push("created_at >= ? AND created_at < ?");
     params.push(`${query.date}T00:00:00.000Z`, `${nextUtcDay(query.date)}T00:00:00.000Z`);
   }
+  if (query.status) {
+    clauses.push("status = ?");
+    params.push(query.status);
+  }
   const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
   const countRow = db
     .query(`SELECT COUNT(*) AS count FROM generations ${where}`)

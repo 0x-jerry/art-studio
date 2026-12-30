@@ -9,6 +9,7 @@ export const HISTORY_PAGE_SIZE = 12;
 export interface GenerationFilters {
   workflow: string;
   date: string;
+  status: string;
 }
 
 export function useGenerations(filters: GenerationFilters) {
@@ -39,6 +40,7 @@ export function useGenerations(filters: GenerationFilters) {
         });
         if (filters.workflow !== "all") query.set("workflow", filters.workflow);
         if (filters.date) query.set("date", filters.date);
+        if (filters.status !== "all") query.set("status", filters.status);
         const response = await fetch(`/api/generations?${query}`, {
           cache: "no-store",
           signal: controller.signal,
@@ -103,7 +105,7 @@ export function useGenerations(filters: GenerationFilters) {
       window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [filters.workflow, filters.date, page, refreshKey]);
+  }, [filters.workflow, filters.date, filters.status, page, refreshKey]);
 
   async function remove(ids: string[]) {
     const response = await fetch("/api/generations", {

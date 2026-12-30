@@ -230,6 +230,43 @@
   color: color-mix(in srgb, var(--canvas) 68%, transparent);
 }
 
+.status-filter-options {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.status-option {
+  flex: 1;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 650;
+  transition: background 130ms ease, color 130ms ease;
+}
+
+.status-option:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.status-option.active {
+  background: var(--ink);
+  color: var(--canvas);
+}
+
+.status-option.active:hover {
+  background: var(--ink);
+  color: var(--canvas);
+}
+
 .history-content {
   min-width: 0;
 }

@@ -19,6 +19,7 @@ export function HistoryPage() {
   const workflowMap = useWorkflows();
   const [workflowFilter, setWorkflowFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [discoveredWorkflows, setDiscoveredWorkflows] = useState<Map<string, WorkflowOption>>(
     () => new Map(),
   );
@@ -32,7 +33,7 @@ export function HistoryPage() {
     error,
     refresh: refreshGenerations,
     remove,
-  } = useGenerations({ workflow: workflowFilter, date: dateFilter });
+  } = useGenerations({ workflow: workflowFilter, date: dateFilter, status: statusFilter });
   const {
     comfyStatus,
     comfyError,
@@ -85,7 +86,7 @@ export function HistoryPage() {
     if (!workflowMap.has(workflow.id)) workflowOptions.push(workflow);
   }
 
-  const filtered = workflowFilter !== "all" || dateFilter !== "";
+  const filtered = workflowFilter !== "all" || dateFilter !== "" || statusFilter !== "all";
   const displayGenerations =
     imageVersion === 0
       ? generations
@@ -150,9 +151,16 @@ export function HistoryPage() {
     clearSelection();
   }
 
+  function changeStatusFilter(value: string) {
+    setStatusFilter(value);
+    setPage(1);
+    clearSelection();
+  }
+
   function clearFilters() {
     setWorkflowFilter("all");
     setDateFilter("");
+    setStatusFilter("all");
     setPage(1);
     clearSelection();
   }
@@ -228,6 +236,7 @@ export function HistoryPage() {
             loadError={error}
             workflowFilter={workflowFilter}
             dateFilter={dateFilter}
+            statusFilter={statusFilter}
             filtered={filtered}
             page={page}
             totalPages={totalPages}
@@ -237,6 +246,7 @@ export function HistoryPage() {
             workflowName={workflowName}
             onWorkflowFilterChange={changeWorkflowFilter}
             onDateFilterChange={changeDateFilter}
+            onStatusFilterChange={changeStatusFilter}
             onClearFilters={clearFilters}
             onClearSelection={clearSelection}
             onPageChange={changePage}

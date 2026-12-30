@@ -93,7 +93,12 @@ export const apiRoutes = {
       if (date && !isValidGenerationDay(date)) {
         return json({ error: "date must be a valid day in YYYY-MM-DD format" }, 400);
       }
-      const page = listGenerations({ limit, offset, workflow, date });
+      const rawStatus = url.searchParams.get("status")?.trim() || undefined;
+      if (rawStatus && rawStatus !== "completed" && rawStatus !== "failed") {
+        return json({ error: "status must be completed or failed" }, 400);
+      }
+      const status = rawStatus as "completed" | "failed" | undefined;
+      const page = listGenerations({ limit, offset, workflow, date, status });
       return json({ ...page, limit, offset });
     }),
     DELETE: api(async (req) => {

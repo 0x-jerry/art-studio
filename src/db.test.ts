@@ -12,6 +12,7 @@ test("history filters by day, paginates and deletes", async () => {
     completeGeneration,
     createGeneration,
     deleteGenerations,
+    failGeneration,
     getGeneration,
     isValidGenerationDay,
     listGenerations,
@@ -123,6 +124,14 @@ test("history filters by day, paginates and deletes", async () => {
       started_at: "2026-01-01T00:00:00.000Z",
       completed_at: "2026-01-01T00:00:02.500Z",
     });
+    failGeneration("id-4", "boom");
+    expect(listGenerations({ limit: 10, offset: 0, status: "completed" }).total).toBe(2);
+    expect(listGenerations({ limit: 10, offset: 0, status: "failed" }).total).toBe(1);
+    expect(
+      listGenerations({ limit: 10, offset: 0, status: "failed" }).generations.map(
+        (generation) => generation.id,
+      ),
+    ).toEqual(["id-4"]);
     setGenerationPromptId("id-2", "prompt-override");
     expect(getGeneration("id-2")).toMatchObject({
       prompt_id: "prompt-2",

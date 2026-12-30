@@ -7,6 +7,7 @@ import {
   stopChatTurn,
   uploadChatImages,
 } from "../chat/api";
+import { appendAspectRatio, type ChatAspectRatio } from "../chat/aspectRatio";
 import type { ChatConversation } from "../chat/history";
 import { generationIdsFromMessages, lastTurnHasQueuedGeneration } from "../chat/messages";
 import { fallbackWorkflowName, isVideoFile } from "../generation";
@@ -44,6 +45,7 @@ export function ChatSession({
   onConversationChange,
 }: ChatSessionProps) {
   const [draft, setDraft] = useState("");
+  const [ratio, setRatio] = useState<ChatAspectRatio | "">("");
   const [attachments, setAttachments] = useState<ChatAttachmentRef[]>([]);
   const [uploading, setUploading] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -154,7 +156,8 @@ export function ChatSession({
     if (!text && attachments.length === 0) return;
     if (configDisabled || streaming || starting || uploading) return;
     const parts: UIMessage["parts"] = [];
-    if (text) parts.push({ type: "text", text });
+    const messageText = appendAspectRatio(text, ratio);
+    if (messageText) parts.push({ type: "text", text: messageText });
     for (const attachment of attachments) {
       parts.push({
         type: "file",
@@ -172,6 +175,7 @@ export function ChatSession({
       const next = await startChatTurn(conversation.id, [...messages, userMessage]);
       onConversationChange(next);
       setDraft("");
+      setRatio("");
       setAttachments([]);
     } catch (caught) {
       setSendError(caught instanceof Error ? caught.message : "Failed to send message");
@@ -267,6 +271,8 @@ export function ChatSession({
         onRemoveAttachment={(id) =>
           setAttachments((current) => current.filter((attachment) => attachment.id !== id))
         }
+        ratio={ratio}
+        onRatioChange={setRatio}
         uploading={uploading}
         starting={starting}
         streaming={streaming}

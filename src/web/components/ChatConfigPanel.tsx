@@ -4,6 +4,15 @@ import { fetchChatModels } from "../chat/api";
 import { readCachedModels, writeCachedModels } from "../chat/modelCache";
 import type { ChatConfig, ChatConfigInput, ChatModelListInput, ReasoningEffort } from "../types";
 import { Icon } from "./Icon";
+import { SelectMenu, type SelectOption } from "./SelectMenu";
+
+const REASONING_OPTIONS: SelectOption<ReasoningEffort | "default">[] = [
+  { value: "default", label: "Provider default" },
+  { value: "none", label: "Off" },
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+];
 
 export interface ChatConfigPanelProps {
   config: ChatConfig;
@@ -280,20 +289,19 @@ export function ChatConfigPanel({ config, saving, error, onSave, onClose }: Chat
             </button>
           </div>
         </div>
-        <label className="chat-field chat-field-full">
+        <div className="chat-field chat-field-full">
           <span>Thinking effort</span>
-          <select
+          <SelectMenu
+            className="chat-effort-trigger"
+            menuClassName="chat-effort-menu"
+            ariaLabel="Thinking effort"
             value={reasoningEffort}
+            options={REASONING_OPTIONS}
             disabled={saving}
-            onChange={(event) => setReasoningEffort(event.target.value as ReasoningEffort | "default")}
-          >
-            <option value="default">Provider default</option>
-            <option value="none">Off</option>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
-        </label>
+            maxWidth={420}
+            onChange={setReasoningEffort}
+          />
+        </div>
         <label className="chat-field">
           <span>API key</span>
           <input

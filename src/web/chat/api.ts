@@ -70,6 +70,15 @@ export async function saveChatConversation(
   if (!response.ok) throw new Error(await readError(response, "Failed to save chat history"));
 }
 
+export async function deleteChatConversation(id: string): Promise<void> {
+  const response = await fetch(`/api/chat/conversations/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(await readError(response, "Failed to delete chat history"));
+  }
+}
+
 export async function uploadChatImages(files: File[], signal?: AbortSignal): Promise<ChatAttachmentRef[]> {
   const form = new FormData();
   for (const file of files) form.append("images", file);

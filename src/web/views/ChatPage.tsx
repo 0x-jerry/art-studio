@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChatConfigPanel } from "../components/ChatConfigPanel";
+import { ChatDeleteDialog } from "../components/ChatDeleteDialog";
+import { ChatHistory } from "../components/ChatHistory";
 import { ChatSession } from "../components/ChatSession";
+import { ChatToolbar } from "../components/ChatToolbar";
 import { Topbar } from "../components/Topbar";
 import { useAppChrome } from "../hooks/useAppChrome";
+import { useChatConfig } from "../hooks/useChatConfig";
 import { useWorkflows } from "../hooks/useWorkflows";
 import {
-  fetchChatConfig,
+  deleteChatConversation,
   fetchChatConversations,
-  saveChatConfig,
   saveChatConversation,
 } from "../chat/api";
 import {
@@ -15,23 +18,12 @@ import {
   createConversation,
   deriveConversationTitle,
   loadLegacyHistory,
-  NEW_CHAT_TITLE,
   normalizeChatMeta,
   type ChatConversation,
 } from "../chat/history";
 import type { ChatTranscript } from "../chat/transcript";
-import type { ChatConfig, ChatConfigInput } from "../types";
 
 const SAVE_DEBOUNCE_MS = 500;
-
-function formatHistoryTime(timestamp: number): string {
-  const date = new Date(timestamp);
-  const now = new Date();
-  if (date.toDateString() === now.toDateString()) {
-    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  }
-  return date.toLocaleDateString([], { month: "short", day: "numeric" });
-}
 
 export function ChatPage() {
   useEffect(() => {
@@ -48,6 +40,18 @@ export function ChatPage() {
     shutdownServer,
   } = useAppChrome();
   const workflowMap = useWorkflows();
+  const {
+    config,
+    configError,
+    configOpen,
+    configSaving,
+    configSaveError,
+    saveConfig,
+    openConfigPanel,
+    toggleConfigPanel,
+    closeConfigPanel,
+    reloadConfig,
+  } = useChatConfig();
 
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -55,35 +59,12 @@ export function ChatPage() {
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historySaveError, setHistorySaveError] = useState<string | null>(null);
   const [historyKey, setHistoryKey] = useState(0);
-
-  const [config, setConfig] = useState<ChatConfig | null>(null);
-  const [configError, setConfigError] = useState<string | null>(null);
-  const [configKey, setConfigKey] = useState(0);
-  const [configOpen, setConfigOpen] = useState(false);
-  const [configSaving, setConfigSaving] = useState(false);
-  const [configSaveError, setConfigSaveError] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ChatConversation | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
 
   const pendingSaves = useRef<Map<string, ChatConversation>>(new Map());
   const saveTimers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const savedSnapshots = useRef<Map<string, ChatConversation>>(new Map());
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchChatConfig()
-      .then((next) => {
-        if (cancelled) return;
-        setConfig(next);
-        setConfigError(null);
-        if (!next.configured) setConfigOpen(true);
-      })
-      .catch((caught) => {
-        if (cancelled) return;
-        setConfigError(caught instanceof Error ? caught.message : "Failed to load chat configuration");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [configKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -238,19 +219,35 @@ export function ChatPage() {
     setActiveId(draft.id);
   }
 
-  async function saveConfig(input: ChatConfigInput) {
-    if (configSaving) return;
-    setConfigSaving(true);
-    setConfigSaveError(null);
+  async function confirmDeleteConversation() {
+    if (!deleteTarget || deleteBusy) return;
+    const target = deleteTarget;
+    setDeleteBusy(true);
+    const timer = saveTimers.current.get(target.id);
+    if (timer) clearTimeout(timer);
+    saveTimers.current.delete(target.id);
+    pendingSaves.current.delete(target.id);
+    savedSnapshots.current.delete(target.id);
     try {
-      const saved = await saveChatConfig(input);
-      setConfig(saved);
-      setConfigError(null);
-      setConfigOpen(false);
+      await deleteChatConversation(target.id);
+      const remaining = conversations.filter((conversation) => conversation.id !== target.id);
+      const nextConversations = remaining.length > 0 ? remaining : [createConversation()];
+      setConversations(nextConversations);
+      if (activeId === target.id) {
+        const nextActive = [...nextConversations].sort(
+          (left, right) => right.updatedAt - left.updatedAt,
+        )[0];
+        setActiveId(nextActive.id);
+      }
+      setDeleteTarget(null);
     } catch (caught) {
-      setConfigSaveError(caught instanceof Error ? caught.message : "Failed to save model settings");
+      if (target.messages.length > 0) queueConversationSave(target);
+      setDeleteTarget(null);
+      setHistorySaveError(
+        caught instanceof Error ? caught.message : "Failed to delete chat history",
+      );
     } finally {
-      setConfigSaving(false);
+      setDeleteBusy(false);
     }
   }
 
@@ -271,66 +268,25 @@ export function ChatPage() {
         />
         <main className="chat-main">
           <div className="chat-layout">
-            <aside className="chat-history" aria-label="Chat history">
-              <div className="chat-history-head">
-                <p className="overline">History</p>
-              </div>
-              <div className="chat-history-list">
-                {historyLoading && <p className="chat-history-status">Loading...</p>}
-                {!historyLoading &&
-                  !historyError &&
-                  historyList.map((conversation) => (
-                    <button
-                      key={conversation.id}
-                      className={`chat-history-item${conversation.id === activeId ? " is-active" : ""}`}
-                      type="button"
-                      aria-current={conversation.id === activeId ? "page" : undefined}
-                      title={conversation.title || NEW_CHAT_TITLE}
-                      onClick={() => switchConversation(conversation.id)}
-                    >
-                      <span className="chat-history-title">
-                        {conversation.title || NEW_CHAT_TITLE}
-                      </span>
-                      <span className="chat-history-time">
-                        {formatHistoryTime(conversation.updatedAt)}
-                      </span>
-                    </button>
-                  ))}
-              </div>
-            </aside>
+            <ChatHistory
+              conversations={historyError ? [] : historyList}
+              activeId={activeId}
+              loading={historyLoading}
+              onSelect={switchConversation}
+              onDelete={setDeleteTarget}
+            />
 
             <div className="chat-shell">
-              <div className="chat-toolbar">
-                <div>
-                  <p className="overline">Image assistant</p>
-                  <h1>Chat</h1>
-                </div>
-                <div className="chat-toolbar-actions">
-                  <button
-                    className="button button-secondary button-small"
-                    type="button"
-                    aria-expanded={configOpen}
-                    onClick={() => {
-                      setConfigSaveError(null);
-                      setConfigOpen((open) => !open);
-                    }}
-                  >
-                    Model settings
-                  </button>
-                  <button
-                    className="button button-secondary button-small"
-                    type="button"
-                    disabled={
-                      historyUnavailable ||
-                      !activeConversation ||
-                      activeConversation.messages.length === 0
-                    }
-                    onClick={newChat}
-                  >
-                    New chat
-                  </button>
-                </div>
-              </div>
+              <ChatToolbar
+                configOpen={configOpen}
+                newChatDisabled={
+                  historyUnavailable ||
+                  !activeConversation ||
+                  activeConversation.messages.length === 0
+                }
+                onToggleConfig={toggleConfigPanel}
+                onNewChat={newChat}
+              />
 
               {configError && (
                 <div className="inline-alert inline-alert-danger chat-notice" role="alert">
@@ -338,7 +294,7 @@ export function ChatPage() {
                   <button
                     className="button button-small button-secondary"
                     type="button"
-                    onClick={() => setConfigKey((key) => key + 1)}
+                    onClick={reloadConfig}
                   >
                     Retry
                   </button>
@@ -350,7 +306,7 @@ export function ChatPage() {
                   <button
                     className="button button-small button-secondary"
                     type="button"
-                    onClick={() => setConfigOpen(true)}
+                    onClick={openConfigPanel}
                   >
                     Configure
                   </button>
@@ -362,10 +318,7 @@ export function ChatPage() {
                   saving={configSaving}
                   error={configSaveError}
                   onSave={(input) => void saveConfig(input)}
-                  onClose={() => {
-                    setConfigSaveError(null);
-                    setConfigOpen(false);
-                  }}
+                  onClose={closeConfigPanel}
                 />
               )}
               {historySaveError && (
@@ -411,6 +364,14 @@ export function ChatPage() {
           </div>
         </main>
       </div>
+      <ChatDeleteDialog
+        target={deleteTarget}
+        busy={deleteBusy}
+        onConfirm={() => void confirmDeleteConversation()}
+        onCancel={() => {
+          if (!deleteBusy) setDeleteTarget(null);
+        }}
+      />
     </>
   );
 }

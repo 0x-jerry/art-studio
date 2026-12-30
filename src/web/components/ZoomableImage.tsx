@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./Icon";
 
 export interface ZoomableImageProps {
   src: string;
@@ -13,6 +14,8 @@ interface ZoomView {
 
 const MIN_SCALE = 0.5;
 const MAX_SCALE = 8;
+const ZOOM_STEP = 0.25;
+const ZOOM_PRESETS = [0.5, 1, 2, 3, 4];
 const IDENTITY: ZoomView = { scale: 1, x: 0, y: 0 };
 
 export function ZoomableImage({ src, alt }: ZoomableImageProps) {
@@ -22,6 +25,7 @@ export function ZoomableImage({ src, alt }: ZoomableImageProps) {
   const [dragging, setDragging] = useState(false);
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
   const [frame, setFrame] = useState<{ width: number; height: number } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   function clamp(next: ZoomView): ZoomView {
     if (next.scale <= 1) return { ...next, x: 0, y: 0 };
@@ -42,9 +46,9 @@ export function ZoomableImage({ src, alt }: ZoomableImageProps) {
     setView(clamped);
   }
 
-  function zoomAt(factor: number, clientX?: number, clientY?: number) {
+  function zoomTo(target: number, clientX?: number, clientY?: number) {
     const current = viewRef.current;
-    const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, current.scale * factor));
+    const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, target));
     if (scale === current.scale) return;
     if (scale <= 1) {
       apply({ scale, x: 0, y: 0 });
@@ -63,10 +67,45 @@ export function ZoomableImage({ src, alt }: ZoomableImageProps) {
     });
   }
 
+  function zoomAt(factor: number, clientX?: number, clientY?: number) {
+    zoomTo(viewRef.current.scale * factor, clientX, clientY);
+  }
+
+  function zoomBy(delta: number) {
+    zoomTo(viewRef.current.scale + delta);
+  }
+
   useEffect(() => {
     setNatural(null);
+    setMenuOpen(false);
     apply(IDENTITY);
   }, [src]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        (target.closest(".zoom-menu") || target.closest(".zoom-level-trigger"))
+      ) {
+        return;
+      }
+      setMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [menuOpen]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -191,29 +230,51 @@ export function ZoomableImage({ src, alt }: ZoomableImageProps) {
         }}
       />
       <div className="zoom-controls">
-        <button
-          type="button"
-          aria-label="Zoom out"
-          onClick={() => zoomAt(1 / 1.25)}
-        >
+        <button type="button" aria-label="Zoom out 25%" onClick={() => zoomBy(-ZOOM_STEP)}>
           −
         </button>
         <button
           type="button"
-          className="zoom-reset"
-          aria-label="Reset zoom"
-          title="Reset zoom"
-          onClick={() => apply(IDENTITY)}
+          className="zoom-reset zoom-level-trigger"
+          aria-label="Zoom level"
+          aria-haspopup="listbox"
+          aria-expanded={menuOpen}
+          title="Choose zoom level"
+          onClick={() => setMenuOpen((open) => !open)}
+          onDoubleClick={(event) => {
+            event.stopPropagation();
+            setMenuOpen(false);
+            apply(IDENTITY);
+          }}
         >
           {percent}%
         </button>
-        <button
-          type="button"
-          aria-label="Zoom in"
-          onClick={() => zoomAt(1.25)}
-        >
+        <button type="button" aria-label="Zoom in 25%" onClick={() => zoomBy(ZOOM_STEP)}>
           +
         </button>
+        {menuOpen && (
+          <div className="zoom-menu" role="listbox" aria-label="Zoom presets">
+            {ZOOM_PRESETS.map((preset) => {
+              const selected = Math.abs(view.scale - preset) < 0.001;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  className={`zoom-menu-option${selected ? " is-selected" : ""}`}
+                  role="option"
+                  aria-selected={selected}
+                  onClick={() => {
+                    zoomTo(preset);
+                    setMenuOpen(false);
+                  }}
+                >
+                  <span>{preset}x</span>
+                  {selected && <Icon name="check" size={14} />}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
       <span className="zoom-hint" aria-hidden="true">
         Scroll to zoom · drag to pan

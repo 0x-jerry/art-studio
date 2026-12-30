@@ -201,6 +201,39 @@
   font-variant-numeric: tabular-nums;
 }
 
+.zoom-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 92px;
+  padding: 4px;
+  border: 1px solid var(--lb-control-border);
+  border-radius: 12px;
+  background: var(--lb-control-bg);
+  box-shadow: var(--shadow-sm);
+  backdrop-filter: blur(12px);
+}
+
+.zoom-controls .zoom-menu-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.zoom-controls .zoom-menu-option.is-selected {
+  background: var(--lb-control-hover);
+}
+
 .zoom-hint {
   position: absolute;
   bottom: 16px;

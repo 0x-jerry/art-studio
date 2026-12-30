@@ -48,6 +48,9 @@ Base URL: `http://127.0.0.1:8080`
 | GET | `/api/chat/config` | Chat config status: `{configured, baseUrl, model, hasApiKey, defaultWorkflow}` (same-origin only) |
 | PUT | `/api/chat/config` | Save chat provider settings `{baseUrl, model, apiKey?}` (`apiKey: null` clears the saved key); returns config status; 400 invalid (same-origin only) |
 | POST | `/api/chat/models` | Fetch provider model ids from `{baseUrl}/models`; body `{baseUrl, apiKey?}` (`apiKey: null` forces no key; omitted reuses the saved key only for the same base URL); returns `{models: string[]}`; 400 invalid, 502/504 upstream failure (same-origin only) |
+| GET | `/api/chat/conversations` | List saved chat conversations (newest first, with messages and meta) (same-origin only) |
+| PUT | `/api/chat/conversations/:id` | Save or update a chat conversation `{title, createdAt?, updatedAt?, messages, meta}`; 400 invalid (same-origin only) |
+| DELETE | `/api/chat/conversations/:id` | Delete a chat conversation; 404 missing (same-origin only) |
 | POST | `/api/chat` | Stream an AI SDK UI message response (SSE `data:` frames, not custom NDJSON); body `{messages: UIMessage[]}`; 400 invalid, 503 not configured (same-origin only) |
 | POST | `/api/chat/images` | Upload 1–4 raster images (`images` multipart field; PNG/JPEG/WebP/GIF/BMP, max 20 MB each); returns `{images:[{id,url,mime,size,name}]}`; 400 invalid, 413 too large (same-origin only) |
 | GET | `/api/chat/images/:id` | Serve an uploaded chat image with `X-Content-Type-Options: nosniff`; 400 invalid id, 404 missing (same-origin only) |
@@ -175,7 +178,7 @@ Record best seed, prompt, workflow and settings with outputs. Failed generations
 - Only image workflows are exposed to the tool (`t2i` and not `t2v`/`i2v`), so `wan22-5b` is excluded. Attached images can be passed via `input_image_ids` to `i2i` workflows with `max_input_images > 0`.
 - Limits: 40 messages, 8,000 chars per message, 40,000 total chars, 4 attachments per message, 8 unique attachments and 30 MB per turn, 4 completion steps, 4 successful generations per turn, and tool `batch_size` max 4.
 - Uploads are validated by MIME type and magic bytes; SVG/HTML are rejected. Chat endpoints are same-origin only and do not return wildcard CORS headers.
-- Conversations (UIMessages plus per-message status, without image bytes) are stored in `localStorage` under `artstudio-chat-history-v1` (max 30 conversations); the legacy `artstudio-chat-v1` transcript is migrated on load. The History sidebar switches conversations, and New chat starts a separate conversation. Uploaded files live under `CHAT_UPLOAD_DIR`. Missing attachments or deleted generations degrade to placeholders/notes.
+- Conversations are stored in SQLite `chat_conversations`, with one row per message in `chat_messages` (role, parts, position, status/error; no image bytes), saved via `/api/chat/conversations` with debounce; legacy `localStorage` keys `artstudio-chat-history-v1` / `artstudio-chat-v1` are imported once on load. The History sidebar switches conversations, and New chat starts a separate conversation. Uploaded files live under `CHAT_UPLOAD_DIR`. Missing attachments or deleted generations degrade to placeholders/notes.
 - Stop aborts the model request and marks the message stopped, but does not cancel a generation that was already queued in ComfyUI.
 
 ## Notes

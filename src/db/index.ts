@@ -1,5 +1,11 @@
 export { closeDb } from "./client";
 export {
+  deleteChatConversation,
+  getChatConversation,
+  listChatConversations,
+  saveChatConversation,
+} from "./chat";
+export {
   appendGenerationImages,
   completeGeneration,
   createGeneration,

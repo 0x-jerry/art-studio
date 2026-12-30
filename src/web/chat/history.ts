@@ -1,25 +1,18 @@
-import type { UIMessage } from "ai";
-import { messageFileParts, messageText } from "./messages";
-import { loadTranscript, sanitizeTranscript, type ChatMessageMeta, type ChatTranscript } from "./transcript";
+import {
+  deriveConversationTitle,
+  isValidConversationId,
+  MAX_CONVERSATION_TITLE,
+  NEW_CHAT_TITLE,
+  type ChatConversation,
+} from "../../chat/conversations";
+import { sanitizeTranscript, type ChatMessageMeta } from "../../chat/transcript";
+import { loadTranscript } from "./transcript";
 
-const STORAGE_KEY = "artstudio-chat-history-v1";
-const LEGACY_KEY = "artstudio-chat-v1";
-const MAX_CONVERSATIONS = 30;
-const MAX_TITLE_LENGTH = 60;
+export { deriveConversationTitle, NEW_CHAT_TITLE, type ChatConversation };
 
-export const NEW_CHAT_TITLE = "New chat";
-
-export type ChatConversation = ChatTranscript & {
-  id: string;
-  title: string;
-  createdAt: number;
-  updatedAt: number;
-};
-
-export type ChatHistory = {
-  conversations: ChatConversation[];
-  activeId: string | null;
-};
+const LEGACY_HISTORY_KEY = "artstudio-chat-history-v1";
+const LEGACY_TRANSCRIPT_KEY = "artstudio-chat-v1";
+const MAX_LEGACY_CONVERSATIONS = 30;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -47,26 +40,14 @@ export function createConversation(now = Date.now()): ChatConversation {
   };
 }
 
-export function deriveConversationTitle(messages: UIMessage[]): string {
-  const firstUser = messages.find((message) => message.role === "user");
-  if (!firstUser) return NEW_CHAT_TITLE;
-  const text = messageText(firstUser).replace(/\s+/g, " ").trim();
-  if (text) {
-    return text.length > MAX_TITLE_LENGTH ? `${text.slice(0, MAX_TITLE_LENGTH - 1)}…` : text;
-  }
-  const filename = messageFileParts(firstUser)[0]?.filename;
-  if (filename) return filename.slice(0, MAX_TITLE_LENGTH);
-  return "Image request";
-}
-
-function sanitizeConversation(raw: unknown): ChatConversation | null {
+function sanitizeLegacyConversation(raw: unknown): ChatConversation | null {
   if (!isRecord(raw)) return null;
-  if (typeof raw.id !== "string" || raw.id.length === 0 || raw.id.length > 100) return null;
+  if (typeof raw.id !== "string" || !isValidConversationId(raw.id)) return null;
   const transcript = sanitizeTranscript(raw);
   if (transcript.messages.length === 0) return null;
   const title =
     typeof raw.title === "string" && raw.title.trim()
-      ? raw.title.trim().slice(0, MAX_TITLE_LENGTH)
+      ? raw.title.trim().slice(0, MAX_CONVERSATION_TITLE)
       : deriveConversationTitle(transcript.messages);
   const createdAt =
     typeof raw.createdAt === "number" && Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now();
@@ -83,51 +64,56 @@ function sanitizeConversation(raw: unknown): ChatConversation | null {
   };
 }
 
-function sortConversations(conversations: ChatConversation[]): ChatConversation[] {
-  return [...conversations].sort((left, right) => right.updatedAt - left.updatedAt);
-}
-
-export function loadHistory(): ChatHistory {
+export function loadLegacyHistory(): ChatConversation[] {
   try {
     const storage = globalThis.localStorage;
-    if (!storage) return { conversations: [], activeId: null };
-    const raw = storage.getItem(STORAGE_KEY);
+    if (!storage) return [];
+    const raw = storage.getItem(LEGACY_HISTORY_KEY);
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
       if (isRecord(parsed) && Array.isArray(parsed.conversations)) {
         const seen = new Set<string>();
         const conversations: ChatConversation[] = [];
         for (const item of parsed.conversations) {
-          const conversation = sanitizeConversation(item);
+          const conversation = sanitizeLegacyConversation(item);
           if (!conversation || seen.has(conversation.id)) continue;
           seen.add(conversation.id);
           conversations.push(conversation);
         }
         if (conversations.length > 0) {
-          const sorted = sortConversations(conversations).slice(0, MAX_CONVERSATIONS);
-          const activeId =
-            typeof parsed.activeId === "string" && sorted.some((item) => item.id === parsed.activeId)
-              ? parsed.activeId
-              : sorted[0].id;
-          return { conversations: sorted, activeId };
+          return conversations
+            .sort((left, right) => right.updatedAt - left.updatedAt)
+            .slice(0, MAX_LEGACY_CONVERSATIONS);
         }
       }
     }
   } catch {
-    // Fall through to legacy migration.
+    // Fall through to the legacy single transcript.
   }
 
   const legacy = loadTranscript();
-  if (legacy.messages.length === 0) return { conversations: [], activeId: null };
+  if (legacy.messages.length === 0) return [];
   const now = Date.now();
-  const conversation: ChatConversation = {
-    id: createConversationId(),
-    title: deriveConversationTitle(legacy.messages),
-    createdAt: now,
-    updatedAt: now,
-    ...legacy,
-  };
-  return { conversations: [conversation], activeId: conversation.id };
+  return [
+    {
+      id: createConversationId(),
+      title: deriveConversationTitle(legacy.messages),
+      createdAt: now,
+      updatedAt: now,
+      ...legacy,
+    },
+  ];
+}
+
+export function clearLegacyHistory(): void {
+  try {
+    const storage = globalThis.localStorage;
+    if (!storage) return;
+    storage.removeItem(LEGACY_HISTORY_KEY);
+    storage.removeItem(LEGACY_TRANSCRIPT_KEY);
+  } catch {
+    // Ignore storage access failures.
+  }
 }
 
 export function normalizeChatMeta(
@@ -141,30 +127,4 @@ export function normalizeChatMeta(
     };
   }
   return normalized;
-}
-
-export function saveHistory(conversations: ChatConversation[], activeId: string | null): void {
-  try {
-    const storage = globalThis.localStorage;
-    if (!storage) return;
-    const stored = sortConversations(
-      conversations.filter((conversation) => conversation.messages.length > 0),
-    )
-      .slice(0, MAX_CONVERSATIONS)
-      .map((conversation) => ({
-        id: conversation.id,
-        title: conversation.title,
-        createdAt: conversation.createdAt,
-        updatedAt: conversation.updatedAt,
-        messages: conversation.messages,
-        meta: normalizeChatMeta(conversation.meta),
-      }));
-    const nextActiveId = stored.some((conversation) => conversation.id === activeId)
-      ? activeId
-      : (stored[0]?.id ?? null);
-    storage.setItem(STORAGE_KEY, JSON.stringify({ conversations: stored, activeId: nextActiveId }));
-    storage.removeItem(LEGACY_KEY);
-  } catch {
-    // Storage can be unavailable or full; the in-memory history still works.
-  }
 }

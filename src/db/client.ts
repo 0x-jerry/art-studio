@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
+import { sanitizeTranscript } from "../chat/transcript";
 import { env } from "../env";
 
 const dbPath = env.DATABASE_PATH;
@@ -8,6 +9,7 @@ mkdirSync(dirname(dbPath), { recursive: true });
 
 export const db = new Database(dbPath);
 db.run("PRAGMA journal_mode = WAL");
+db.run("PRAGMA foreign_keys = ON");
 db.run(`
   CREATE TABLE IF NOT EXISTS generations (
     id TEXT PRIMARY KEY,
@@ -30,6 +32,110 @@ db.run(`
   )
 `);
 db.run("CREATE INDEX IF NOT EXISTS idx_generations_created_at ON generations (created_at DESC)");
+
+function createChatTables(): void {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS chat_conversations (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    )
+  `);
+  db.run(`
+    CREATE TABLE IF NOT EXISTS chat_messages (
+      conversation_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      position INTEGER NOT NULL,
+      role TEXT NOT NULL,
+      parts TEXT NOT NULL,
+      status TEXT,
+      error TEXT,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (conversation_id, id),
+      FOREIGN KEY (conversation_id) REFERENCES chat_conversations(id) ON DELETE CASCADE
+    )
+  `);
+  db.run(
+    "CREATE INDEX IF NOT EXISTS idx_chat_conversations_updated_at ON chat_conversations (updated_at DESC)",
+  );
+  db.run(
+    "CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation_position ON chat_messages (conversation_id, position)",
+  );
+}
+
+type LegacyConversationRow = {
+  id: string;
+  title: string;
+  messages: string;
+  meta: string;
+  created_at: number;
+  updated_at: number;
+};
+
+function parseLegacyJson(value: string, fallback: unknown): unknown {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return fallback;
+  }
+}
+
+function migrateChatTablesIfNeeded(): void {
+  const columns = db.query("PRAGMA table_info(chat_conversations)").all() as { name: string }[];
+  const needsMigration = columns.some((column) => column.name === "messages" || column.name === "meta");
+  if (!needsMigration) {
+    createChatTables();
+    return;
+  }
+
+  db.run("BEGIN");
+  try {
+    db.run("ALTER TABLE chat_conversations RENAME TO chat_conversations_legacy");
+    createChatTables();
+    const legacyRows = db
+      .query("SELECT * FROM chat_conversations_legacy")
+      .all() as LegacyConversationRow[];
+    const insertConversation = db.query(
+      "INSERT INTO chat_conversations (id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+    );
+    const insertMessage = db.query(
+      `INSERT OR REPLACE INTO chat_messages
+        (conversation_id, id, position, role, parts, status, error, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    for (const row of legacyRows) {
+      const transcript = sanitizeTranscript({
+        messages: parseLegacyJson(row.messages, []),
+        meta: parseLegacyJson(row.meta, {}),
+      });
+      if (transcript.messages.length === 0) continue;
+      insertConversation.run(row.id, row.title, row.created_at, row.updated_at);
+      for (const [index, message] of transcript.messages.entries()) {
+        const meta = transcript.meta[message.id];
+        insertMessage.run(
+          row.id,
+          message.id,
+          index,
+          message.role,
+          JSON.stringify(message.parts),
+          meta?.status ?? null,
+          meta?.error ?? null,
+          row.created_at,
+          row.updated_at,
+        );
+      }
+    }
+    db.run("DROP TABLE chat_conversations_legacy");
+    db.run("COMMIT");
+  } catch (error) {
+    db.run("ROLLBACK");
+    throw error;
+  }
+}
+
+migrateChatTablesIfNeeded();
 
 const startupTime = new Date().toISOString();
 db.query(

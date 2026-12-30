@@ -1,3 +1,4 @@
+import type { ChatConversation } from "../../chat/conversations";
 import type {
   ChatAttachmentRef,
   ChatConfig,
@@ -38,6 +39,35 @@ export async function fetchChatModels(input: ChatModelListInput): Promise<string
   return Array.isArray(data.models)
     ? data.models.filter((model): model is string => typeof model === "string")
     : [];
+}
+
+export async function fetchChatConversations(): Promise<ChatConversation[]> {
+  const response = await fetch("/api/chat/conversations", { cache: "no-store" });
+  if (!response.ok) throw new Error(await readError(response, "Failed to load chat history"));
+  const data = (await response.json()) as { conversations?: unknown };
+  return Array.isArray(data.conversations) ? (data.conversations as ChatConversation[]) : [];
+}
+
+export async function saveChatConversation(
+  conversation: ChatConversation,
+  keepalive = false,
+): Promise<void> {
+  const response = await fetch(
+    `/api/chat/conversations/${encodeURIComponent(conversation.id)}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: conversation.title,
+        createdAt: conversation.createdAt,
+        updatedAt: conversation.updatedAt,
+        messages: conversation.messages,
+        meta: conversation.meta,
+      }),
+      keepalive,
+    },
+  );
+  if (!response.ok) throw new Error(await readError(response, "Failed to save chat history"));
 }
 
 export async function uploadChatImages(files: File[], signal?: AbortSignal): Promise<ChatAttachmentRef[]> {

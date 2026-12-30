@@ -1,6 +1,12 @@
 import { ChatAttachmentError, readChatImage, saveChatImages } from "../chat/attachments";
 import { MAX_ATTACHMENT_BYTES, ChatValidationError, MAX_ATTACHMENTS_PER_MESSAGE } from "../chat/protocol";
 import { ChatProviderError, listProviderModels, saveChatConfig } from "../chat/config";
+import { parseConversationInput } from "../chat/conversations";
+import {
+  deleteChatConversation,
+  listChatConversations,
+  saveChatConversation,
+} from "../db";
 import { ChatHttpError, chatConfig, handleChatRequest } from "../chat/service";
 import { forbiddenResponse, isSameOrigin } from "./origin";
 
@@ -49,6 +55,25 @@ export const chatRoutes = {
       const body = await readJsonObject(req);
       if (!body) return chatJson({ error: "Request body must be valid JSON" }, 400);
       return chatJson(saveChatConfig(body));
+    }),
+  },
+
+  "/api/chat/conversations": {
+    GET: chatApi(() => chatJson({ conversations: listChatConversations() })),
+  },
+
+  "/api/chat/conversations/:id": {
+    PUT: chatApi(async (req) => {
+      const body = await readJsonObject(req);
+      if (!body) return chatJson({ error: "Request body must be valid JSON" }, 400);
+      const conversation = parseConversationInput(req.params.id, body);
+      return chatJson(saveChatConversation(conversation));
+    }),
+    DELETE: chatApi(async (req) => {
+      if (!deleteChatConversation(req.params.id)) {
+        return chatJson({ error: "Conversation not found" }, 404);
+      }
+      return chatJson({ deleted: true });
     }),
   },
 

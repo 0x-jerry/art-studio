@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { UIMessage } from "ai";
 import {
+  clearLegacyHistory,
   createConversation,
   deriveConversationTitle,
-  loadHistory,
+  loadLegacyHistory,
   NEW_CHAT_TITLE,
-  saveHistory,
+  normalizeChatMeta,
   type ChatConversation,
 } from "./history";
 
@@ -55,6 +56,18 @@ function conversation(
   };
 }
 
+test("creates an empty draft conversation with a generated id", () => {
+  const draft = createConversation(1234);
+  expect(draft).toMatchObject({
+    title: NEW_CHAT_TITLE,
+    createdAt: 1234,
+    updatedAt: 1234,
+    messages: [],
+    meta: {},
+  });
+  expect(draft.id.length).toBeGreaterThan(0);
+});
+
 test("derives titles from the first user message or attachment", () => {
   expect(deriveConversationTitle([])).toBe(NEW_CHAT_TITLE);
   expect(deriveConversationTitle([userMessage("u1", "  a cozy   reading nook \n at dusk  ")])).toBe(
@@ -72,7 +85,25 @@ test("derives titles from the first user message or attachment", () => {
   ).toBe("cat.png");
 });
 
-test("migrates the legacy single transcript into history", () => {
+test("loads legacy history, filters invalid conversations and sorts newest first", () => {
+  store.clear();
+  store.set(
+    "artstudio-chat-history-v1",
+    JSON.stringify({
+      conversations: [
+        { id: "bad", messages: "nope" },
+        { id: "empty", title: "empty", messages: [], meta: {} },
+        conversation("older", 100, [userMessage("u1", "older chat")]),
+        conversation("newer", 200, [userMessage("u2", "newer chat")]),
+      ],
+    }),
+  );
+  const loaded = loadLegacyHistory();
+  expect(loaded.map((item) => item.id)).toEqual(["newer", "older"]);
+  expect(loaded[0].title).toBe("newer chat");
+});
+
+test("migrates the legacy single transcript and clears both legacy keys", () => {
   store.clear();
   store.set(
     "artstudio-chat-v1",
@@ -81,56 +112,23 @@ test("migrates the legacy single transcript into history", () => {
       meta: { a1: { status: "complete" } },
     }),
   );
-  const history = loadHistory();
-  expect(history.conversations).toHaveLength(1);
-  expect(history.conversations[0].title).toBe("hello");
-  expect(history.conversations[0].messages).toHaveLength(2);
-  expect(history.activeId).toBe(history.conversations[0].id);
-});
-
-test("saves non-empty conversations sorted by recency and removes legacy storage", () => {
-  store.clear();
-  store.set("artstudio-chat-v1", "{}");
-  const older = conversation("older", 100, [userMessage("u1", "older chat")]);
-  const newer = conversation("newer", 200, [userMessage("u2", "newer chat")], {
-    a2: { status: "streaming" },
-  });
-  const empty = createConversation(300);
-  saveHistory([older, empty, newer], empty.id);
-
+  const loaded = loadLegacyHistory();
+  expect(loaded).toHaveLength(1);
+  expect(loaded[0].title).toBe("hello");
+  expect(loaded[0].messages).toHaveLength(2);
+  clearLegacyHistory();
   expect(store.has("artstudio-chat-v1")).toBe(false);
-  const raw = JSON.parse(store.get("artstudio-chat-history-v1") ?? "{}");
-  expect(raw.activeId).toBe("newer");
-  expect(raw.conversations.map((item: { id: string }) => item.id)).toEqual(["newer", "older"]);
-  expect(raw.conversations[0].meta.a2).toEqual({ status: "stopped" });
+  expect(store.has("artstudio-chat-history-v1")).toBe(false);
 });
 
-test("restores active conversation and caps stored history", () => {
-  store.clear();
-  const conversations = Array.from({ length: 35 }, (_, index) =>
-    conversation(`chat-${index}`, 1000 + index, [userMessage(`u-${index}`, `chat ${index}`)]),
-  );
-  saveHistory(conversations, "chat-10");
-  const loaded = loadHistory();
-  expect(loaded.conversations).toHaveLength(30);
-  expect(loaded.conversations[0].id).toBe("chat-34");
-  expect(loaded.activeId).toBe("chat-10");
-});
-
-test("ignores malformed history entries and falls back to the newest valid one", () => {
-  store.clear();
-  store.set(
-    "artstudio-chat-history-v1",
-    JSON.stringify({
-      activeId: "missing",
-      conversations: [
-        { id: "bad", messages: "nope" },
-        { id: "empty", title: "empty", messages: [], meta: {} },
-        conversation("valid", 500, [userMessage("u1", "valid chat")]),
-      ],
+test("normalizes streaming message status to stopped", () => {
+  expect(
+    normalizeChatMeta({
+      a1: { status: "streaming" },
+      a2: { status: "error", error: "boom" },
     }),
-  );
-  const loaded = loadHistory();
-  expect(loaded.conversations.map((item) => item.id)).toEqual(["valid"]);
-  expect(loaded.activeId).toBe("valid");
+  ).toEqual({
+    a1: { status: "stopped" },
+    a2: { status: "error", error: "boom" },
+  });
 });

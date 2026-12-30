@@ -19,6 +19,10 @@ test("history filters by day, paginates and deletes", async () => {
     setGenerationPromptId,
     updateGenerationProgress,
     closeDb,
+    deleteChatConversation,
+    getChatConversation,
+    listChatConversations,
+    saveChatConversation,
   } = await import("./db");
 
   try {
@@ -125,6 +129,48 @@ test("history filters by day, paginates and deletes", async () => {
       status: "completed",
       started_at: started.started_at,
     });
+
+    const conversation = {
+      id: "chat-1",
+      title: "first chat",
+      createdAt: 100,
+      updatedAt: 200,
+      messages: [
+        { id: "u1", role: "user" as const, parts: [{ type: "text" as const, text: "hello" }] },
+      ],
+      meta: { u1: { status: "complete" as const } },
+    };
+    expect(saveChatConversation(conversation)).toMatchObject({
+      id: "chat-1",
+      title: "first chat",
+      createdAt: 100,
+      updatedAt: 200,
+      messages: conversation.messages,
+    });
+    saveChatConversation({
+      ...conversation,
+      id: "chat-2",
+      title: "newer chat",
+      createdAt: 150,
+      updatedAt: 300,
+    });
+    expect(listChatConversations().map((item) => item.id)).toEqual(["chat-2", "chat-1"]);
+    expect(getChatConversation("chat-1")?.messages).toEqual(conversation.messages);
+    expect(
+      saveChatConversation({ ...conversation, title: "updated chat", updatedAt: 150 }),
+    ).toMatchObject({ title: "updated chat", createdAt: 100, updatedAt: 200 });
+    const sideChat = new Database(process.env.DATABASE_PATH);
+    const messageRows = sideChat
+      .query("SELECT conversation_id, id, position FROM chat_messages ORDER BY conversation_id, position")
+      .all();
+    sideChat.close();
+    expect(messageRows).toEqual([
+      { conversation_id: "chat-1", id: "u1", position: 0 },
+      { conversation_id: "chat-2", id: "u1", position: 0 },
+    ]);
+    expect(deleteChatConversation("chat-1")).toBe(true);
+    expect(deleteChatConversation("chat-1")).toBe(false);
+    expect(listChatConversations().map((item) => item.id)).toEqual(["chat-2"]);
   } finally {
     closeDb();
     rmSync(dir, { recursive: true, force: true });

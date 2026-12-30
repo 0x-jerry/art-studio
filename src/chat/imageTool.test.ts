@@ -13,7 +13,12 @@ const GENERATION_ID = "123e4567-e89b-42d3-a456-426614174002";
 const ATTACHMENT_A = "123e4567-e89b-42d3-a456-426614174000.png";
 const ATTACHMENT_B = "123e4567-e89b-42d3-a456-426614174001.jpg";
 
-function makeGeneration(input: GenerateInput, seed = 42): Generation {
+function makeGeneration(
+  input: GenerateInput,
+  seed = 42,
+  status: Generation["status"] = "completed",
+  error: string | null = null,
+): Generation {
   return {
     id: GENERATION_ID,
     prompt_id: null,
@@ -31,25 +36,34 @@ function makeGeneration(input: GenerateInput, seed = 42): Generation {
       ...(input.input_images ? { input_images: [].concat(input.input_images) } : {}),
       ...(input.denoise !== undefined ? { denoise: input.denoise } : {}),
     },
-    status: "queued",
-    progress: { value: 0, max: 1, node: null, percent: 0 },
+    status,
+    progress: {
+      value: status === "completed" ? 1 : 0,
+      max: 1,
+      node: null,
+      percent: status === "completed" ? 100 : 0,
+    },
     seed: input.seed ?? seed,
-    images: [],
-    error: null,
+    images:
+      status === "completed"
+        ? [{ filename: "result.png", subfolder: "", type: "output", url: "/api/image?filename=result.png" }]
+        : [],
+    error,
     created_at: "2026-01-01T00:00:00.000Z",
     started_at: null,
-    completed_at: null,
+    completed_at: status === "completed" ? "2026-01-01T00:00:01.000Z" : null,
     updated_at: "2026-01-01T00:00:00.000Z",
   };
 }
 
-function context(limit = 4): ImageToolContext {
+function context(limit = 4, overrides: Partial<ImageToolContext> = {}): ImageToolContext {
   return {
     attachments: new Map([
       [ATTACHMENT_A, { dataUrl: "data:image/png;base64,AAA", mime: "image/png", size: 3 }],
       [ATTACHMENT_B, { dataUrl: "data:image/jpeg;base64,BBB", mime: "image/jpeg", size: 3 }],
     ]),
     limiter: createGenerationLimiter(limit),
+    ...overrides,
   };
 }
 
@@ -156,4 +170,64 @@ test("reserves generation slots synchronously and releases failures", async () =
   expect((await executeImageTool({ prompt: "second" }, ctx, submit)).ok).toBe(true);
   expect((await executeImageTool({ prompt: "third" }, ctx, submit)).ok).toBe(false);
   expect(calls).toBe(2);
+});
+
+test("waits for queued and running generations to complete", async () => {
+  const input: GenerateInput = { prompt: "a fox", workflow: "qwen-turbo" };
+  const statuses: Generation["status"][] = ["queued", "running", "completed"];
+  let polls = 0;
+  const ctx = context(4, {
+    pollIntervalMs: 1,
+    getGeneration: () => {
+      const status = statuses[Math.min(polls, statuses.length - 1)];
+      polls++;
+      return makeGeneration(input, 42, status);
+    },
+  });
+  const result = await executeImageTool({ prompt: "a fox" }, ctx, async () =>
+    makeGeneration(input, 42, "queued"),
+  );
+  expect(polls).toBe(3);
+  expect(result).toMatchObject({
+    ok: true,
+    generation_id: GENERATION_ID,
+    status: "completed",
+    message: "Generation completed with 1 image(s). Use read_image to inspect the result.",
+  });
+});
+
+test("reports failed generations and releases the slot", async () => {
+  const input: GenerateInput = { prompt: "a fox" };
+  let failed = true;
+  const ctx = context(1, {
+    pollIntervalMs: 1,
+    getGeneration: () => makeGeneration(input, 42, failed ? "failed" : "completed", failed ? "boom" : null),
+  });
+  const submit = async () => makeGeneration(input, 42, "queued");
+  const result = await executeImageTool({ prompt: "a fox" }, ctx, submit);
+  expect(result).toEqual({ ok: false, error: "Generation failed: boom" });
+  failed = false;
+  expect((await executeImageTool({ prompt: "a fox" }, ctx, submit)).ok).toBe(true);
+});
+
+test("stops waiting when the turn is aborted", async () => {
+  const input: GenerateInput = { prompt: "a fox" };
+  const controller = new AbortController();
+  let polls = 0;
+  const ctx = context(4, {
+    pollIntervalMs: 1,
+    getGeneration: () => {
+      polls++;
+      controller.abort();
+      return makeGeneration(input, 42, "running");
+    },
+  });
+  const result = await executeImageTool(
+    { prompt: "a fox" },
+    ctx,
+    async () => makeGeneration(input, 42, "queued"),
+    controller.signal,
+  );
+  expect(result).toEqual({ ok: false, error: "Stopped while waiting for the generation to finish" });
+  expect(polls).toBe(1);
 });

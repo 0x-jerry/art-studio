@@ -60,7 +60,7 @@ function fakeGeneration(input: GenerateInput): Generation {
       batch_size: 1,
       filename_prefix: "chat",
     },
-    status: "queued",
+    status: "completed",
     progress: { value: 0, max: 1, node: null, percent: 0 },
     seed: input.seed ?? 42,
     images: [],

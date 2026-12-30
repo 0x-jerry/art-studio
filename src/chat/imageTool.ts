@@ -17,7 +17,11 @@ export type GenerationLimiter = {
 export type ImageToolContext = {
   attachments: Map<string, ImageToolAttachment>;
   limiter: GenerationLimiter;
+  getGeneration?: (id: string) => Generation | undefined | Promise<Generation | undefined>;
+  pollIntervalMs?: number;
 };
+
+const GENERATION_POLL_INTERVAL_MS = 1000;
 
 export type SubmitGeneration = (input: GenerateInput) => Promise<Generation>;
 
@@ -90,7 +94,7 @@ export const imageToolInputSchema = z.object({
 });
 
 export const IMAGE_TOOL_DESCRIPTION =
-  "Queue an image generation or reference-based image edit. Returns immediately with a generation id; it does not wait for ComfyUI to finish. Use workflow ids from the available workflows in the conversation. Pass input_image_ids only with attachment ids listed in the conversation; those images are sent as input_images. Use an i2i workflow when supplying input_image_ids. denoise is ignored by reference-edit workflows.";
+  "Generate an image or reference-based image edit, waiting until the generation finishes. Returns the final generation id and status. Use workflow ids from the available workflows in the conversation. Pass input_image_ids only with attachment ids listed in the conversation; those images are sent as input_images. Use an i2i workflow when supplying input_image_ids. denoise is ignored by reference-edit workflows.";
 
 type ToolInput = z.infer<typeof imageToolInputSchema>;
 
@@ -124,10 +128,35 @@ async function resolveSubmit(submit?: SubmitGeneration): Promise<SubmitGeneratio
   return submitGeneration;
 }
 
+async function defaultGetGeneration(id: string): Promise<Generation | undefined> {
+  const { getGeneration } = await import("../db");
+  return getGeneration(id);
+}
+
+async function waitForGeneration(
+  generation: Generation,
+  context: ImageToolContext,
+  signal?: AbortSignal,
+): Promise<Generation | "aborted" | null> {
+  const getGeneration = context.getGeneration ?? defaultGetGeneration;
+  const interval = context.pollIntervalMs ?? GENERATION_POLL_INTERVAL_MS;
+  let current = generation;
+  while (current.status === "queued" || current.status === "running") {
+    if (signal?.aborted) return "aborted";
+    await Bun.sleep(interval);
+    if (signal?.aborted) return "aborted";
+    const next = await getGeneration(generation.id);
+    if (!next) return null;
+    current = next;
+  }
+  return current;
+}
+
 export async function executeImageTool(
   rawArgs: unknown,
   context: ImageToolContext,
   submit?: SubmitGeneration,
+  signal?: AbortSignal,
 ): Promise<ImageToolResult> {
   const parsed = imageToolInputSchema.safeParse(rawArgs);
   if (!parsed.success) {
@@ -189,15 +218,30 @@ export async function executeImageTool(
   };
 
   try {
-    const generation = await (await resolveSubmit(submit))(input);
+    const submitted = await (await resolveSubmit(submit))(input);
+    const settled = await waitForGeneration(submitted, context, signal);
+    if (settled === "aborted") {
+      return { ok: false, error: "Stopped while waiting for the generation to finish" };
+    }
+    if (!settled) {
+      context.limiter.release();
+      return { ok: false, error: `Generation ${submitted.id} was not found while waiting` };
+    }
+    if (settled.status === "failed") {
+      context.limiter.release();
+      return {
+        ok: false,
+        error: settled.error ? `Generation failed: ${settled.error}`.slice(0, 2000) : "Generation failed",
+      };
+    }
     return {
       ok: true,
-      generation_id: generation.id,
-      status: generation.status,
-      workflow: generation.workflow,
-      seed: generation.seed,
-      params: summarizeParams(generation.params),
-      message: "Generation queued. The UI will display the result when it completes.",
+      generation_id: settled.id,
+      status: settled.status,
+      workflow: settled.workflow,
+      seed: settled.seed,
+      params: summarizeParams(settled.params),
+      message: `Generation completed with ${settled.images.length} image(s). Use read_image to inspect the result.`,
     };
   } catch (error) {
     context.limiter.release();
@@ -212,6 +256,6 @@ export function createImageTool(context: ImageToolContext, submit?: SubmitGenera
   return tool({
     description: IMAGE_TOOL_DESCRIPTION,
     inputSchema: imageToolInputSchema,
-    execute: async (input) => executeImageTool(input, context, submit),
+    execute: (input, options) => executeImageTool(input, context, submit, options?.abortSignal),
   });
 }

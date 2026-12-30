@@ -36,12 +36,12 @@ function buildSystemPrompt(): string {
     `Available image workflows: ${workflowList || "none"}.`,
     `Default workflow: ${defaultWorkflowId() ?? "none"}.`,
     `Workflows that accept reference images: ${edits.join(", ") || "none"}.`,
-    "Call generate_image when the user asks to create an image or edit/reference an attached image.",
+    "Call generate_image when the user asks to create an image or edit/reference an attached image. It waits until the generation finishes and returns the completed result.",
     "Use exact workflow ids from the list. When input_image_ids are supplied, choose an i2i workflow. Omit optional parameters unless the user asked for them.",
     "Only use attachment ids that appear in the conversation as [Attached image id: ...]. Never invent ids.",
     "denoise is ignored by reference-edit workflows; use resolution only when relevant.",
-    "The tool queues the generation and returns immediately. Summarize what was queued (prompt, workflow, seed) without claiming the image is finished.",
-    "Call read_image with the generation_id from generate_image when you need to inspect a completed result; if it is still generating, tell the user it is still in progress.",
+    "After generate_image completes, summarize the result (prompt, workflow, seed). If it fails, tell the user the error instead of claiming the image is finished.",
+    "Call read_image with the generation_id from generate_image when you need to inspect the completed result; if it is still generating, tell the user it is still in progress.",
     "Reply in the user's language. Do not mention internal tool or schema details.",
   ].join("\n");
 }

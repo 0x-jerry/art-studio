@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CHAT_ASPECT_RATIOS, type ChatAspectRatio } from "../chat/aspectRatio";
+import { CHAT_ASPECT_RATIOS, type ChatAspectRatio } from "../chat/promptNotes";
 import type { ChatAttachmentRef } from "../types";
 import { Icon } from "./Icon";
 import { SelectMenu, type SelectOption } from "./SelectMenu";
@@ -19,6 +19,9 @@ export interface ChatComposerProps {
   onRemoveAttachment: (id: string) => void;
   ratio: ChatAspectRatio | "";
   onRatioChange: (ratio: ChatAspectRatio | "") => void;
+  workflow: string;
+  workflows: { id: string; name: string }[];
+  onWorkflowChange: (workflow: string) => void;
   uploading: boolean;
   starting: boolean;
   streaming: boolean;
@@ -36,6 +39,9 @@ export function ChatComposer({
   onRemoveAttachment,
   ratio,
   onRatioChange,
+  workflow,
+  workflows,
+  onWorkflowChange,
   uploading,
   starting,
   streaming,
@@ -168,30 +174,60 @@ export function ChatComposer({
         )}
       </div>
       <div className="chat-composer-foot">
-        <div className={`chat-ratio-control${ratio ? " has-value" : ""}`}>
-          <SelectMenu
-            className="chat-ratio-trigger"
-            menuClassName="chat-ratio-menu"
-            ariaLabel="Image aspect ratio"
-            value={ratio}
-            options={RATIO_OPTIONS}
-            disabled={disabled || busy}
-            placement="top-start"
-            maxWidth={240}
-            onChange={onRatioChange}
-          />
-          {ratio && (
-            <button
-              type="button"
-              className="chat-ratio-clear"
-              aria-label={`Clear aspect ratio ${ratio}`}
-              title="Clear aspect ratio"
+        <div className="chat-composer-controls">
+          <div className={`chat-ratio-control${ratio ? " has-value" : ""}`}>
+            <SelectMenu
+              className="chat-ratio-trigger"
+              menuClassName="chat-ratio-menu"
+              ariaLabel="Image aspect ratio"
+              value={ratio}
+              options={RATIO_OPTIONS}
               disabled={disabled || busy}
-              onClick={() => onRatioChange("")}
-            >
-              <Icon name="close" size={11} />
-            </button>
-          )}
+              placement="top-start"
+              maxWidth={240}
+              onChange={onRatioChange}
+            />
+            {ratio && (
+              <button
+                type="button"
+                className="chat-ratio-clear"
+                aria-label={`Clear aspect ratio ${ratio}`}
+                title="Clear aspect ratio"
+                disabled={disabled || busy}
+                onClick={() => onRatioChange("")}
+              >
+                <Icon name="close" size={11} />
+              </button>
+            )}
+          </div>
+          <div className={`chat-ratio-control chat-workflow-control${workflow ? " has-value" : ""}`}>
+            <SelectMenu
+              className="chat-workflow-trigger"
+              menuClassName="chat-ratio-menu"
+              ariaLabel="Image workflow"
+              value={workflow}
+              options={[
+                { value: "", label: "Workflow" },
+                ...workflows.map((item) => ({ value: item.id, label: item.name })),
+              ]}
+              disabled={disabled || busy}
+              placement="top-start"
+              maxWidth={260}
+              onChange={onWorkflowChange}
+            />
+            {workflow && (
+              <button
+                type="button"
+                className="chat-ratio-clear"
+                aria-label={`Clear workflow ${workflow}`}
+                title="Clear workflow"
+                disabled={disabled || busy}
+                onClick={() => onWorkflowChange("")}
+              >
+                <Icon name="close" size={11} />
+              </button>
+            )}
+          </div>
         </div>
         <div className="chat-composer-meta">
           <span className={value.length > 7000 ? "chat-char-count is-near-limit" : "chat-char-count"}>

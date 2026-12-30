@@ -7,7 +7,7 @@ import {
   stopChatTurn,
   uploadChatImages,
 } from "../chat/api";
-import { appendAspectRatio, type ChatAspectRatio } from "../chat/aspectRatio";
+import { appendPromptNotes, type ChatAspectRatio } from "../chat/promptNotes";
 import type { ChatConversation } from "../chat/history";
 import { generationIdsFromMessages, lastTurnHasQueuedGeneration } from "../chat/messages";
 import { fallbackWorkflowName, isVideoFile } from "../generation";
@@ -46,6 +46,7 @@ export function ChatSession({
 }: ChatSessionProps) {
   const [draft, setDraft] = useState("");
   const [ratio, setRatio] = useState<ChatAspectRatio | "">("");
+  const [workflow, setWorkflow] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachmentRef[]>([]);
   const [uploading, setUploading] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -96,6 +97,18 @@ export function ChatSession({
   }, [conversation.id, conversation.streaming, onConversationChange]);
 
   const generationIds = useMemo(() => generationIdsFromMessages(messages), [messages]);
+  const chatWorkflows = useMemo(
+    () =>
+      [...workflowMap.values()]
+        .filter(
+          (item) =>
+            item.tags.includes("t2i") &&
+            !item.tags.includes("t2v") &&
+            !item.tags.includes("i2v"),
+        )
+        .map((item) => ({ id: item.id, name: item.name })),
+    [workflowMap],
+  );
   const { generations } = useChatGenerations(generationIds);
 
   const lastMessage = messages[messages.length - 1];
@@ -156,7 +169,11 @@ export function ChatSession({
     if (!text && attachments.length === 0) return;
     if (configDisabled || streaming || starting || uploading) return;
     const parts: UIMessage["parts"] = [];
-    const messageText = appendAspectRatio(text, ratio);
+    const selectedWorkflow = workflow ? workflowMap.get(workflow) : undefined;
+    const messageText = appendPromptNotes(text, {
+      ratio,
+      workflow: workflow ? { id: workflow, name: selectedWorkflow?.name } : null,
+    });
     if (messageText) parts.push({ type: "text", text: messageText });
     for (const attachment of attachments) {
       parts.push({
@@ -176,6 +193,7 @@ export function ChatSession({
       onConversationChange(next);
       setDraft("");
       setRatio("");
+      setWorkflow("");
       setAttachments([]);
     } catch (caught) {
       setSendError(caught instanceof Error ? caught.message : "Failed to send message");
@@ -273,6 +291,9 @@ export function ChatSession({
         }
         ratio={ratio}
         onRatioChange={setRatio}
+        workflow={workflow}
+        workflows={chatWorkflows}
+        onWorkflowChange={setWorkflow}
         uploading={uploading}
         starting={starting}
         streaming={streaming}

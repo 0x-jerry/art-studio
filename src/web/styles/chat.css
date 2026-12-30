@@ -1404,6 +1404,14 @@
   font-size: 10.5px;
 }
 
+.chat-composer-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
 .chat-ratio-control {
   display: inline-flex;
   align-items: center;
@@ -1477,6 +1485,10 @@
   font-size: 10.5px;
   font-weight: 500;
   letter-spacing: 0.01em;
+}
+
+.chat-workflow-control .select-trigger {
+  max-width: 170px;
 }
 
 .chat-ratio-control .select-trigger:focus-visible {

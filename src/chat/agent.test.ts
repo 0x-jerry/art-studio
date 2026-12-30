@@ -100,16 +100,34 @@ function prepared(
   };
 }
 
-test("streams plain assistant text through the AI SDK UI stream", async () => {
-  const model = new MockLanguageModelV4({ doStream: textStream("Hello there") });
-  const response = createChatAgentResponse(prepared(), {
-    model: model as unknown as ReturnType<typeof import("./config").createChatModel>,
+test("streams plain assistant text and reasoning through the AI SDK UI stream", async () => {
+  const model = new MockLanguageModelV4({
+    doStream: {
+      stream: convertArrayToReadableStream([
+        { type: "stream-start", warnings: [] },
+        { type: "reasoning-start", id: "r1" },
+        { type: "reasoning-delta", id: "r1", delta: "Thinking about it" },
+        { type: "reasoning-end", id: "r1" },
+        { type: "text-start", id: "t1" },
+        { type: "text-delta", id: "t1", delta: "Hello there" },
+        { type: "text-end", id: "t1" },
+        { type: "finish", usage, finishReason: { unified: "stop", raw: undefined } },
+      ] as never),
+    },
   });
+  const response = createChatAgentResponse(
+    { ...prepared(), config: { ...prepared().config, reasoningEffort: "high" } },
+    {
+      model: model as unknown as ReturnType<typeof import("./config").createChatModel>,
+    },
+  );
   expect(response.headers.get("content-type")).toContain("text/event-stream");
   const body = await response.text();
+  expect(body).toContain("Thinking about it");
   expect(body).toContain("Hello there");
-  expect(body).toContain("text-delta");
+  expect(body).toContain("reasoning-delta");
   expect(model.doStreamCalls).toHaveLength(1);
+  expect(model.doStreamCalls[0].reasoning).toBe("high");
 });
 
 test("executes generate_image once and continues to a final text response", async () => {

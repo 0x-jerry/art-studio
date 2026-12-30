@@ -46,6 +46,35 @@ test("accepts valid user and assistant UIMessage histories", () => {
   expect(isSafeAttachmentId(IMAGE_ID)).toBe(true);
 });
 
+test("preserves reasoning parts on assistant messages", () => {
+  const parsed = parseChatRequest({
+    messages: [
+      userMessage([{ type: "text", text: "draw" }], "u1"),
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          { type: "reasoning", id: "r1", text: "Planning the image." },
+          { type: "text", text: "Done" },
+        ],
+      },
+      userMessage([{ type: "text", text: "next" }], "u2"),
+    ],
+  });
+  expect(parsed.messages[1].parts[0]).toEqual({
+    type: "reasoning",
+    id: "r1",
+    text: "Planning the image.",
+  });
+  expect(() =>
+    parseChatRequest({
+      messages: [
+        userMessage([{ type: "reasoning", text: "not allowed" }], "u1"),
+      ],
+    }),
+  ).toThrow(ChatValidationError);
+});
+
 test("preserves read_image tool parts and their summary output", () => {
   const parsed = parseChatRequest({
     messages: [

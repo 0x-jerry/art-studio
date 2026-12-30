@@ -3,13 +3,18 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { APICallError, InvalidToolInputError } from "ai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { ChatValidationError } from "./protocol";
+import {
+  ChatValidationError,
+  isReasoningEffort,
+  type ReasoningEffort,
+} from "./protocol";
 import { defaultWorkflowId } from "./imageTool";
 
 export type LlmConfig = {
   baseUrl: string;
   apiKey?: string;
   model: string;
+  reasoningEffort?: ReasoningEffort;
 };
 
 export type ChatConfigStatus = {
@@ -17,6 +22,7 @@ export type ChatConfigStatus = {
   baseUrl: string | null;
   model: string | null;
   hasApiKey: boolean;
+  reasoningEffort: ReasoningEffort | null;
   defaultWorkflow: string | null;
 };
 
@@ -58,10 +64,12 @@ function parseStoredConfig(raw: unknown): LlmConfig | null {
   const model = raw.model.trim();
   if (!isHttpUrl(baseUrl) || !model) return null;
   const apiKey = typeof raw.apiKey === "string" ? raw.apiKey.trim() : "";
+  const reasoningEffort = isReasoningEffort(raw.reasoningEffort) ? raw.reasoningEffort : undefined;
   return {
     baseUrl,
     model,
     ...(apiKey ? { apiKey } : {}),
+    ...(reasoningEffort ? { reasoningEffort } : {}),
   };
 }
 
@@ -80,6 +88,7 @@ export function llmConfigStatus(path = DEFAULT_CONFIG_PATH): ChatConfigStatus {
     baseUrl: config?.baseUrl ?? null,
     model: config?.model ?? null,
     hasApiKey: Boolean(config?.apiKey),
+    reasoningEffort: config?.reasoningEffort ?? null,
     defaultWorkflow: defaultWorkflowId(),
   };
 }
@@ -108,6 +117,13 @@ export function saveChatConfig(body: unknown, path = DEFAULT_CONFIG_PATH): ChatC
   if (typeof body.apiKey === "string" && body.apiKey.trim().length > 4096) {
     throw new ChatValidationError("apiKey is too long");
   }
+  if (
+    body.reasoningEffort !== undefined &&
+    body.reasoningEffort !== null &&
+    !isReasoningEffort(body.reasoningEffort)
+  ) {
+    throw new ChatValidationError("reasoningEffort must be none, low, medium, or high");
+  }
 
   const existing = getLlmConfig(path);
   let apiKey = existing?.apiKey;
@@ -116,11 +132,18 @@ export function saveChatConfig(body: unknown, path = DEFAULT_CONFIG_PATH): ChatC
   } else if (typeof body.apiKey === "string" && body.apiKey.trim()) {
     apiKey = body.apiKey.trim();
   }
+  let reasoningEffort = existing?.reasoningEffort;
+  if (body.reasoningEffort === null) {
+    reasoningEffort = undefined;
+  } else if (isReasoningEffort(body.reasoningEffort)) {
+    reasoningEffort = body.reasoningEffort;
+  }
 
   const config: LlmConfig = {
     baseUrl,
     model,
     ...(apiKey ? { apiKey } : {}),
+    ...(reasoningEffort ? { reasoningEffort } : {}),
   };
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });

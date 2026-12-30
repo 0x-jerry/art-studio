@@ -89,6 +89,32 @@ test("preserves streaming meta and in-progress tool parts only when requested", 
   });
 });
 
+test("preserves assistant reasoning parts", () => {
+  const transcript = sanitizeTranscript({
+    messages: [
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          { type: "reasoning", text: "Let me think about this." },
+          { type: "text", text: "Final answer" },
+        ],
+      },
+    ],
+  });
+  expect(transcript.messages[0].parts[0]).toEqual({
+    type: "reasoning",
+    text: "Let me think about this.",
+  });
+  expect(
+    sanitizeTranscript({
+      messages: [
+        { id: "u1", role: "user", parts: [{ type: "reasoning", text: "hidden" }] },
+      ],
+    }).messages,
+  ).toEqual([]);
+});
+
 test("preserves read_image summary parts without image bytes", () => {
   const transcript = sanitizeTranscript({
     messages: [

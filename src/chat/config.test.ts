@@ -34,6 +34,7 @@ test("reports unconfigured and ignores missing or malformed files", () => {
     baseUrl: null,
     model: null,
     hasApiKey: false,
+    reasoningEffort: null,
     defaultWorkflow: "qwen-turbo",
   });
 
@@ -54,6 +55,7 @@ test("saves normalized provider settings and reports status without the API key"
     baseUrl: "https://example.test/v1",
     model: "vision-model",
     hasApiKey: false,
+    reasoningEffort: null,
     defaultWorkflow: "qwen-turbo",
   });
   expect(getLlmConfig(path)).toEqual({
@@ -90,6 +92,25 @@ test("preserves an existing API key unless explicitly cleared", () => {
   expect(getLlmConfig(path)?.apiKey).toBeUndefined();
 });
 
+test("saves, preserves and clears the reasoning effort", () => {
+  const saved = saveChatConfig(
+    { baseUrl: "https://example.test/v1", model: "vision-model", reasoningEffort: "high" },
+    path,
+  );
+  expect(saved.reasoningEffort).toBe("high");
+  expect(getLlmConfig(path)?.reasoningEffort).toBe("high");
+
+  saveChatConfig({ baseUrl: "https://example.test/v1", model: "vision-model" }, path);
+  expect(getLlmConfig(path)?.reasoningEffort).toBe("high");
+
+  const cleared = saveChatConfig(
+    { baseUrl: "https://example.test/v1", model: "vision-model", reasoningEffort: null },
+    path,
+  );
+  expect(cleared.reasoningEffort).toBeNull();
+  expect(getLlmConfig(path)?.reasoningEffort).toBeUndefined();
+});
+
 test("rejects invalid provider settings", () => {
   expect(() => saveChatConfig({ baseUrl: "ftp://example.test/v1", model: "m" }, path)).toThrow(
     ChatValidationError,
@@ -101,6 +122,9 @@ test("rejects invalid provider settings", () => {
   expect(() => saveChatConfig({ baseUrl: "https://example.test/v1", model: "m", apiKey: 123 }, path)).toThrow(
     ChatValidationError,
   );
+  expect(
+    () => saveChatConfig({ baseUrl: "https://example.test/v1", model: "m", reasoningEffort: "extreme" }, path),
+  ).toThrow(ChatValidationError);
   expect(getLlmConfig(path)).toBeNull();
 });
 

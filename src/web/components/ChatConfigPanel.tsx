@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { fetchChatModels } from "../chat/api";
 import { readCachedModels, writeCachedModels } from "../chat/modelCache";
-import type { ChatConfig, ChatConfigInput, ChatModelListInput } from "../types";
+import type { ChatConfig, ChatConfigInput, ChatModelListInput, ReasoningEffort } from "../types";
 import { Icon } from "./Icon";
 
 export interface ChatConfigPanelProps {
@@ -18,6 +18,9 @@ export function ChatConfigPanel({ config, saving, error, onSave, onClose }: Chat
   const [model, setModel] = useState(config.model ?? "");
   const [apiKey, setApiKey] = useState("");
   const [removeApiKey, setRemoveApiKey] = useState(false);
+  const [reasoningEffort, setReasoningEffort] = useState<ReasoningEffort | "default">(
+    config.reasoningEffort ?? "default",
+  );
   const [models, setModels] = useState<string[]>(() => readCachedModels(config.baseUrl ?? ""));
   const [modelsLoading, setModelsLoading] = useState(false);
   const [modelsError, setModelsError] = useState<string | null>(null);
@@ -143,6 +146,7 @@ export function ChatConfigPanel({ config, saving, error, onSave, onClose }: Chat
           const input: ChatConfigInput = {
             baseUrl: baseUrl.trim(),
             model: model.trim(),
+            reasoningEffort: reasoningEffort === "default" ? null : reasoningEffort,
           };
           if (config.hasApiKey && removeApiKey) input.apiKey = null;
           else if (apiKey.trim()) input.apiKey = apiKey.trim();
@@ -276,6 +280,20 @@ export function ChatConfigPanel({ config, saving, error, onSave, onClose }: Chat
             </button>
           </div>
         </div>
+        <label className="chat-field chat-field-full">
+          <span>Thinking effort</span>
+          <select
+            value={reasoningEffort}
+            disabled={saving}
+            onChange={(event) => setReasoningEffort(event.target.value as ReasoningEffort | "default")}
+          >
+            <option value="default">Provider default</option>
+            <option value="none">Off</option>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
         <label className="chat-field">
           <span>API key</span>
           <input

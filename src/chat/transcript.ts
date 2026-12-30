@@ -1,6 +1,7 @@
 import type { UIMessage } from "ai";
 import {
   ALLOWED_CHAT_IMAGE_TYPES,
+  MAX_REASONING_CHARS,
   attachmentIdFromUrl,
   isSafeGenerationId,
 } from "./protocol";
@@ -67,6 +68,16 @@ function sanitizePart(raw: unknown, role: "user" | "assistant"): UIMessage["part
   }
   if (raw.type === "step-start") {
     return role === "assistant" ? { type: "step-start" } : null;
+  }
+  if (raw.type === "reasoning") {
+    if (role !== "assistant" || typeof raw.text !== "string") return null;
+    const id =
+      typeof raw.id === "string" && raw.id.length > 0 && raw.id.length <= 100 ? raw.id : undefined;
+    return {
+      type: "reasoning",
+      ...(id ? { id } : {}),
+      text: raw.text.slice(0, MAX_REASONING_CHARS),
+    };
   }
   if (raw.type === "tool-generate_image" || raw.type === "tool-read_image") {
     const toolType = raw.type;

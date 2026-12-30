@@ -10,6 +10,13 @@ export const MAX_TURN_ATTACHMENT_BYTES = 30 * 1024 * 1024;
 export const MAX_COMPLETION_STEPS = 4;
 export const MAX_GENERATIONS_PER_TURN = 4;
 export const MAX_TOOL_BATCH_SIZE = 4;
+export const MAX_REASONING_CHARS = 20_000;
+export const REASONING_EFFORTS = ["none", "low", "medium", "high"] as const;
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+
+export function isReasoningEffort(value: unknown): value is ReasoningEffort {
+  return typeof value === "string" && (REASONING_EFFORTS as readonly string[]).includes(value);
+}
 
 export const ALLOWED_CHAT_IMAGE_TYPES = new Set([
   "image/png",
@@ -200,6 +207,24 @@ function sanitizePart(
       throw new ChatValidationError(`${field}: step-start is only allowed on assistant messages`);
     }
     return { part: { type: "step-start" }, textChars: 0, fileId: null };
+  }
+
+  if (raw.type === "reasoning") {
+    if (role !== "assistant") {
+      throw new ChatValidationError(`${field}: reasoning is only allowed on assistant messages`);
+    }
+    if (typeof raw.text !== "string" || raw.text.length > MAX_REASONING_CHARS) {
+      throw new ChatValidationError(
+        `${field}.text must be a string up to ${MAX_REASONING_CHARS} characters`,
+      );
+    }
+    const id =
+      typeof raw.id === "string" && raw.id.length > 0 && raw.id.length <= 100 ? raw.id : undefined;
+    return {
+      part: { type: "reasoning", ...(id ? { id } : {}), text: raw.text },
+      textChars: 0,
+      fileId: null,
+    };
   }
 
   if (raw.type === "tool-generate_image" || raw.type === "tool-read_image") {

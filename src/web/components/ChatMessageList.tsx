@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { UIMessage } from "ai";
 import { fallbackWorkflowName } from "../generation";
 import type { ChatMessageMeta } from "../chat/transcript";
@@ -13,6 +13,8 @@ import {
   type ChatFilePart,
 } from "../chat/messages";
 import { ChatGenerationCard } from "./ChatGenerationCard";
+import { ChatReasoning } from "./ChatReasoning";
+import { ChatToolCall, type ChatToolTone } from "./ChatToolCall";
 
 const EXAMPLES = [
   "Generate a cozy reading nook with warm afternoon light",
@@ -28,6 +30,46 @@ export interface ChatMessageListProps {
   streaming: boolean;
   onOpenImage: (generationId: string, filename: string) => void;
   onExamplePrompt: (prompt: string) => void;
+}
+
+function outputRecord(part: { state?: string; output?: unknown }): Record<string, unknown> | null {
+  if (part.state !== "output-available" || !part.output) return null;
+  if (typeof part.output !== "object" || Array.isArray(part.output)) return null;
+  return part.output as Record<string, unknown>;
+}
+
+function generateSummary(input: unknown): string {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return "";
+  const record = input as Record<string, unknown>;
+  const parts: string[] = [];
+  if (typeof record.workflow === "string" && record.workflow) parts.push(record.workflow);
+  if (typeof record.prompt === "string" && record.prompt) parts.push(record.prompt);
+  return parts.join(" · ");
+}
+
+function readSummary(input: unknown): string {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return "";
+  const record = input as Record<string, unknown>;
+  if (typeof record.generation_id !== "string") return "";
+  const index = typeof record.image_index === "number" ? ` · image ${record.image_index + 1}` : "";
+  return `generation ${record.generation_id}${index}`;
+}
+
+function toolTone(error: string | null, pending: boolean): ChatToolTone {
+  if (error) return "error";
+  if (pending) return "pending";
+  return "success";
+}
+
+function generateImageTone(
+  error: string | null,
+  pending: boolean,
+  status: string | null,
+): ChatToolTone {
+  if (error) return "error";
+  if (pending) return "pending";
+  if (status === "queued" || status === "running") return "neutral";
+  return "success";
 }
 
 function AttachmentThumb({ part }: { part: ChatFilePart }) {
@@ -120,6 +162,19 @@ export function ChatMessageList({
               aria-live={isAssistant ? "polite" : undefined}
             >
               {message.parts.map((part, index) => {
+                if (part.type === "reasoning") {
+                  const reasoning = part as { text?: unknown; state?: unknown };
+                  const text = typeof reasoning.text === "string" ? reasoning.text : "";
+                  const reasoningStreaming = reasoning.state === "streaming";
+                  if (!text && !reasoningStreaming) return null;
+                  return (
+                    <ChatReasoning
+                      key={`${message.id}-reasoning-${index}`}
+                      text={text}
+                      streaming={reasoningStreaming}
+                    />
+                  );
+                }
                 if (part.type === "text") {
                   const text = (part as { text: string }).text;
                   if (!text) return null;
@@ -138,62 +193,119 @@ export function ChatMessageList({
                 }
                 if (isGenerateImageToolPart(part)) {
                   const generationId = toolOutputGenerationId(part);
+                  const toolError = toolOutputError(part);
+                  const pending =
+                    part.state === "input-available" || part.state === "input-streaming";
+                  const output = outputRecord(part);
+                  const outputStatus =
+                    typeof output?.status === "string" ? output.status : null;
+                  const stateLabel = toolError
+                    ? "Failed"
+                    : pending
+                      ? "Running"
+                      : outputStatus === "queued" || outputStatus === "running"
+                        ? "Queued"
+                        : "Done";
+                  let body: ReactNode = null;
                   if (generationId) {
                     const generation = generations.get(generationId);
-                    const workflowName = generation && generation !== "missing"
-                      ? workflowMap.get(generation.workflow)?.name ?? fallbackWorkflowName(generation.workflow)
-                      : "Image";
-                    return (
+                    const workflowName =
+                      generation && generation !== "missing"
+                        ? workflowMap.get(generation.workflow)?.name ??
+                          fallbackWorkflowName(generation.workflow)
+                        : "Image";
+                    body = (
                       <ChatGenerationCard
-                        key={`${message.id}-tool-${index}`}
                         generation={generation}
                         workflowName={workflowName}
                         onOpenImage={onOpenImage}
                       />
                     );
-                  }
-                  const toolError = toolOutputError(part);
-                  if (toolError) {
-                    return (
-                      <p key={`${message.id}-tool-${index}`} className="chat-tool-error" role="status">
+                  } else if (toolError) {
+                    body = (
+                      <p className="chat-tool-error" role="status">
                         Image request failed: {toolError}
                       </p>
                     );
-                  }
-                  if (part.state === "input-available" || part.state === "input-streaming") {
-                    return (
-                      <p key={`${message.id}-tool-${index}`} className="chat-tool-pending" role="status">
+                  } else if (pending) {
+                    body = (
+                      <p className="chat-tool-pending" role="status">
                         Queueing image generation...
                       </p>
                     );
                   }
+                  return (
+                    <ChatToolCall
+                      key={`${message.id}-tool-${index}`}
+                      name="generate_image"
+                      stateLabel={stateLabel}
+                      tone={generateImageTone(toolError, pending, outputStatus)}
+                      summary={generateSummary(part.input)}
+                      input={part.input}
+                    >
+                      {body}
+                    </ChatToolCall>
+                  );
                 }
                 if (isReadImageToolPart(part)) {
                   const toolError = toolOutputError(part);
+                  const pending =
+                    part.state === "input-available" || part.state === "input-streaming";
+                  const output = outputRecord(part);
+                  const outputStatus =
+                    typeof output?.status === "string" ? output.status : null;
+                  const outputPending =
+                    !toolError && (outputStatus === "queued" || outputStatus === "running");
+                  const outputCompleted = !toolError && outputStatus === "completed";
+                  const stateLabel = toolError
+                    ? "Failed"
+                    : pending
+                      ? "Running"
+                      : outputPending
+                        ? "Still generating"
+                        : outputCompleted
+                          ? "Done"
+                          : "Called";
+                  let body: ReactNode = null;
                   if (toolError) {
-                    return (
-                      <p key={`${message.id}-tool-${index}`} className="chat-tool-error" role="status">
+                    body = (
+                      <p className="chat-tool-error" role="status">
                         Image read failed: {toolError}
                       </p>
                     );
-                  }
-                  if (part.state === "input-available" || part.state === "input-streaming") {
-                    return (
-                      <p key={`${message.id}-tool-${index}`} className="chat-tool-pending" role="status">
+                  } else if (pending) {
+                    body = (
+                      <p className="chat-tool-pending" role="status">
                         Reading generated image...
                       </p>
                     );
+                  } else if (outputPending) {
+                    body = (
+                      <p className="chat-tool-pending" role="status">
+                        Image is still generating...
+                      </p>
+                    );
+                  } else if (outputCompleted) {
+                    const filename =
+                      typeof output?.filename === "string" ? output.filename : null;
+                    body = (
+                      <p className="chat-tool-result">
+                        Image loaded{filename ? `: ${filename}` : ""}
+                      </p>
+                    );
                   }
-                  if (part.state === "output-available") {
-                    const output = part.output as { ok?: unknown; status?: unknown } | undefined;
-                    if (output?.ok === true && (output.status === "queued" || output.status === "running")) {
-                      return (
-                        <p key={`${message.id}-tool-${index}`} className="chat-tool-pending" role="status">
-                          Image is still generating...
-                        </p>
-                      );
-                    }
-                  }
+                  return (
+                    <ChatToolCall
+                      key={`${message.id}-tool-${index}`}
+                      name="read_image"
+                      stateLabel={stateLabel}
+                      tone={toolTone(toolError, pending || outputPending)}
+                      summary={readSummary(part.input)}
+                      input={part.input}
+                    >
+                      {body}
+                    </ChatToolCall>
+                  );
                 }
                 return null;
               })}

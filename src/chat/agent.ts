@@ -41,7 +41,7 @@ function buildSystemPrompt(): string {
     "Only use attachment ids that appear in the conversation as [Attached image id: ...]. Never invent ids.",
     "denoise is ignored by reference-edit workflows; use resolution only when relevant.",
     "The tool queues the generation and returns immediately. Summarize what was queued (prompt, workflow, seed) without claiming the image is finished.",
-    "Call read_image with the generation_id from generate_image when you need to inspect the generated result; it waits for completion and loads the image for you.",
+    "Call read_image with the generation_id from generate_image when you need to inspect a completed result; if it is still generating, tell the user it is still in progress.",
     "Reply in the user's language. Do not mention internal tool or schema details.",
   ].join("\n");
 }
@@ -61,6 +61,7 @@ export function createChatAgentStream(
     messages: input.modelMessages,
     tools: input.tools,
     toolChoice: "auto",
+    ...(input.config.reasoningEffort ? { reasoning: input.config.reasoningEffort } : {}),
     stopWhen: stepCountIs(MAX_COMPLETION_STEPS),
     abortSignal: options.signal,
     onError: () => {},

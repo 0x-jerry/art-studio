@@ -1,3 +1,7 @@
+import type { ReasoningEffort } from "../chat/protocol";
+
+export type { ReasoningEffort };
+
 export type Workflow = {
   id: string;
   name: string;
@@ -84,6 +88,7 @@ export type ChatConfig = {
   baseUrl: string | null;
   model: string | null;
   hasApiKey: boolean;
+  reasoningEffort: ReasoningEffort | null;
   defaultWorkflow: string | null;
 };
 
@@ -91,6 +96,7 @@ export type ChatConfigInput = {
   baseUrl: string;
   model: string;
   apiKey?: string | null;
+  reasoningEffort?: ReasoningEffort | null;
 };
 
 export type ChatModelListInput = {

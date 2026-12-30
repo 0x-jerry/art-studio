@@ -23,6 +23,10 @@ export interface LightboxProps {
   onIndexChange: (index: number) => void;
 }
 
+function originalImageUrl(url: string): string {
+  return `${url}${url.includes("?") ? "&" : "?"}original=1`;
+}
+
 export function Lightbox({ items, index, onClose, onIndexChange }: LightboxProps) {
   const open = index >= 0 && index < items.length;
   const item = open ? items[index] : null;
@@ -144,7 +148,7 @@ export function Lightbox({ items, index, onClose, onIndexChange }: LightboxProps
               )}
               <a
                 className="button button-small button-lightbox-ghost"
-                href={item.url}
+                href={originalImageUrl(item.url)}
                 download={item.filename}
                 title={`Download ${item.filename}`}
               >
@@ -179,7 +183,10 @@ export function Lightbox({ items, index, onClose, onIndexChange }: LightboxProps
                   />
                 </div>
               ) : (
-                <ZoomableImage src={item.url} alt={`Generated image ${item.filename}`} />
+                <ZoomableImage
+                  src={originalImageUrl(item.url)}
+                  alt={`Generated image ${item.filename}`}
+                />
               )}
 
               {items.length > 1 && (
@@ -412,7 +419,7 @@ export function Lightbox({ items, index, onClose, onIndexChange }: LightboxProps
       )}
       {editing && item && !isVideoFile(item.filename) && (
         <ImageEditDialog
-          src={item.url}
+          src={originalImageUrl(item.url)}
           filename={item.filename}
           onClose={() => setEditing(false)}
         />

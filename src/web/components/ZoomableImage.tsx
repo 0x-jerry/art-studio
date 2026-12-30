@@ -20,6 +20,8 @@ export function ZoomableImage({ src, alt }: ZoomableImageProps) {
   const viewRef = useRef<ZoomView>(IDENTITY);
   const [view, setView] = useState<ZoomView>(IDENTITY);
   const [dragging, setDragging] = useState(false);
+  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const [frame, setFrame] = useState<{ width: number; height: number } | null>(null);
 
   function clamp(next: ZoomView): ZoomView {
     if (next.scale <= 1) return { ...next, x: 0, y: 0 };
@@ -62,8 +64,23 @@ export function ZoomableImage({ src, alt }: ZoomableImageProps) {
   }
 
   useEffect(() => {
+    setNatural(null);
     apply(IDENTITY);
   }, [src]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => setFrame({ width: el.clientWidth, height: el.clientHeight });
+    update();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", update);
+      return () => window.removeEventListener("resize", update);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -136,6 +153,12 @@ export function ZoomableImage({ src, alt }: ZoomableImageProps) {
   }, []);
 
   const percent = Math.round(view.scale * 100);
+  const fit =
+    natural && frame && frame.width > 0 && frame.height > 0
+      ? Math.min(frame.width / natural.width, frame.height / natural.height, 1)
+      : 0;
+  const baseWidth = natural ? natural.width * fit : 0;
+  const baseHeight = natural ? natural.height * fit : 0;
 
   return (
     <div
@@ -149,8 +172,22 @@ export function ZoomableImage({ src, alt }: ZoomableImageProps) {
         alt={alt}
         draggable="false"
         onDragStart={(event) => event.preventDefault()}
+        onLoad={(event) => {
+          const image = event.currentTarget;
+          if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+            setNatural({ width: image.naturalWidth, height: image.naturalHeight });
+          }
+        }}
         style={{
-          transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+          ...(baseWidth > 0 && baseHeight > 0
+            ? {
+                width: `${baseWidth * view.scale}px`,
+                height: `${baseHeight * view.scale}px`,
+                maxWidth: "none",
+                maxHeight: "none",
+              }
+            : {}),
+          transform: `translate(${view.x}px, ${view.y}px)`,
         }}
       />
       <div className="zoom-controls">

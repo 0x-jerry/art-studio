@@ -159,12 +159,24 @@ export const apiRoutes = {
       if (!filename) return json({ error: "filename is required" }, 400);
       if (!isSafeFilename(filename)) return json({ error: "invalid filename" }, 400);
       if (isVideoFilename(filename)) return json({ error: "filename must be an image" }, 400);
+      const file = Bun.file(join(env.COMFYUI_OUTPUT_DIR, filename));
+      if (url.searchParams.get("original") === "1") {
+        if (!(await file.exists())) return json({ error: "File not found" }, 404);
+        return new Response(file, {
+          status: 200,
+          headers: {
+            ...CORS_HEADERS,
+            "Content-Type": file.type || "application/octet-stream",
+            "Content-Length": String(file.size),
+          },
+        });
+      }
+
       const format = parseImageFormat(url.searchParams.get("format") ?? undefined);
       if (!format) return json({ error: "format must be png or webp" }, 400);
       const quality = parseImageQuality(url.searchParams.get("quality") ?? undefined);
       if (quality === null) return json({ error: "quality must be an integer from 1 to 100" }, 400);
 
-      const file = Bun.file(join(env.COMFYUI_OUTPUT_DIR, filename));
       if (!(await file.exists())) return json({ error: "File not found" }, 404);
       try {
         const compressed = await compressImage(file, format, quality);

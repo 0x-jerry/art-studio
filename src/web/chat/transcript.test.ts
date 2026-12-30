@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { UIMessage } from "ai";
+import { sanitizeTranscript } from "../../chat/transcript";
 import { loadTranscript, saveTranscript } from "./transcript";
 
 const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
@@ -59,6 +60,33 @@ test("saves and restores messages, caps length and converts stale streaming meta
   expect(loaded.messages[0].id).toBe("m-5");
   expect(loaded.messages[49].id).toBe("m-54");
   expect(loaded.meta["m-54"]).toEqual({ status: "stopped" });
+});
+
+test("preserves streaming meta and in-progress tool parts only when requested", () => {
+  const raw = {
+    messages: [
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-generate_image",
+            toolCallId: "call-1",
+            state: "input-streaming",
+            input: { prompt: "partial" },
+          },
+        ],
+      },
+    ],
+    meta: { a1: { status: "streaming" } },
+  };
+  expect(sanitizeTranscript(raw).meta.a1).toEqual({ status: "stopped" });
+  const preserved = sanitizeTranscript(raw, { preserveStreaming: true });
+  expect(preserved.meta.a1).toEqual({ status: "streaming" });
+  expect(preserved.messages[0].parts[0]).toMatchObject({
+    type: "tool-generate_image",
+    state: "input-streaming",
+  });
 });
 
 test("drops unsafe file URLs and keeps valid tool parts", () => {

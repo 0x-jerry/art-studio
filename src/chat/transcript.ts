@@ -66,6 +66,14 @@ function sanitizePart(raw: unknown, role: "user" | "assistant"): UIMessage["part
   if (raw.type === "tool-generate_image") {
     if (role !== "assistant") return null;
     if (typeof raw.toolCallId !== "string" || raw.toolCallId.length === 0) return null;
+    if (raw.state === "input-streaming") {
+      return {
+        type: "tool-generate_image",
+        toolCallId: raw.toolCallId,
+        state: "input-streaming",
+        input: isRecord(raw.input) ? raw.input : {},
+      } as UIMessage["parts"][number];
+    }
     if (raw.state === "output-error") {
       if (typeof raw.errorText !== "string") return null;
       return {
@@ -113,7 +121,11 @@ function sanitizeMessage(raw: unknown): UIMessage | null {
   return { id: raw.id, role: raw.role, parts };
 }
 
-function sanitizeMeta(raw: unknown, messages: UIMessage[]): Record<string, ChatMessageMeta> {
+function sanitizeMeta(
+  raw: unknown,
+  messages: UIMessage[],
+  preserveStreaming: boolean,
+): Record<string, ChatMessageMeta> {
   const result: Record<string, ChatMessageMeta> = {};
   if (!isRecord(raw)) return result;
   for (const message of messages) {
@@ -127,7 +139,8 @@ function sanitizeMeta(raw: unknown, messages: UIMessage[]): Record<string, ChatM
     ) {
       continue;
     }
-    const status = entry.status === "streaming" ? "stopped" : entry.status;
+    const status =
+      entry.status === "streaming" && !preserveStreaming ? "stopped" : entry.status;
     result[message.id] = {
       status,
       ...(typeof entry.error === "string" && entry.error.length > 0
@@ -138,7 +151,10 @@ function sanitizeMeta(raw: unknown, messages: UIMessage[]): Record<string, ChatM
   return result;
 }
 
-export function sanitizeTranscript(raw: unknown): ChatTranscript {
+export function sanitizeTranscript(
+  raw: unknown,
+  options: { preserveStreaming?: boolean } = {},
+): ChatTranscript {
   if (!isRecord(raw) || !Array.isArray(raw.messages)) {
     return { messages: [], meta: {} };
   }
@@ -148,5 +164,5 @@ export function sanitizeTranscript(raw: unknown): ChatTranscript {
     if (message) messages.push(message);
   }
   const capped = messages.slice(-MAX_TRANSCRIPT_MESSAGES);
-  return { messages: capped, meta: sanitizeMeta(raw.meta, capped) };
+  return { messages: capped, meta: sanitizeMeta(raw.meta, capped, options.preserveStreaming ?? false) };
 }

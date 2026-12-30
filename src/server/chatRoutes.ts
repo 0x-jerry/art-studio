@@ -2,12 +2,18 @@ import { ChatAttachmentError, readChatImage, saveChatImages } from "../chat/atta
 import { MAX_ATTACHMENT_BYTES, ChatValidationError, MAX_ATTACHMENTS_PER_MESSAGE } from "../chat/protocol";
 import { ChatProviderError, listProviderModels, saveChatConfig } from "../chat/config";
 import { parseConversationInput } from "../chat/conversations";
+import { deleteChatConversation, saveChatConversation } from "../db";
 import {
-  deleteChatConversation,
-  listChatConversations,
-  saveChatConversation,
-} from "../db";
-import { ChatHttpError, chatConfig, handleChatRequest } from "../chat/service";
+  ChatHttpError,
+  chatConfig,
+  discardChatTurn,
+  getChatConversationView,
+  isChatTurnActive,
+  listChatConversationViews,
+  startChatTurn,
+  stopChatTurn,
+} from "../chat/service";
+import { ChatTurnBusyError } from "../chat/turns";
 import { forbiddenResponse, isSameOrigin } from "./origin";
 
 type Handler = (req: Bun.BunRequest<string>) => Response | Promise<Response>;
@@ -39,6 +45,9 @@ function chatApi(handler: Handler): Handler {
       if (error instanceof ChatValidationError) {
         return chatJson({ error: error.message }, 400);
       }
+      if (error instanceof ChatTurnBusyError) {
+        return chatJson({ error: error.message }, 409);
+      }
       if (error instanceof ChatAttachmentError || error instanceof ChatHttpError || error instanceof ChatProviderError) {
         return chatJson({ error: error.message }, error.status);
       }
@@ -59,22 +68,35 @@ export const chatRoutes = {
   },
 
   "/api/chat/conversations": {
-    GET: chatApi(() => chatJson({ conversations: listChatConversations() })),
+    GET: chatApi(() => chatJson({ conversations: listChatConversationViews() })),
   },
 
   "/api/chat/conversations/:id": {
+    GET: chatApi((req) => {
+      const conversation = getChatConversationView(req.params.id);
+      if (!conversation) return chatJson({ error: "Conversation not found" }, 404);
+      return chatJson({ conversation });
+    }),
     PUT: chatApi(async (req) => {
+      if (isChatTurnActive(req.params.id)) {
+        return chatJson({ error: "Conversation is currently generating" }, 409);
+      }
       const body = await readJsonObject(req);
       if (!body) return chatJson({ error: "Request body must be valid JSON" }, 400);
       const conversation = parseConversationInput(req.params.id, body);
       return chatJson(saveChatConversation(conversation));
     }),
     DELETE: chatApi(async (req) => {
+      discardChatTurn(req.params.id);
       if (!deleteChatConversation(req.params.id)) {
         return chatJson({ error: "Conversation not found" }, 404);
       }
       return chatJson({ deleted: true });
     }),
+  },
+
+  "/api/chat/conversations/:id/stop": {
+    POST: chatApi((req) => chatJson({ stopped: stopChatTurn(req.params.id) })),
   },
 
   "/api/chat/models": {
@@ -134,7 +156,8 @@ export const chatRoutes = {
     POST: chatApi(async (req) => {
       const body = await readJsonObject(req);
       if (!body) return chatJson({ error: "Request body must be valid JSON" }, 400);
-      return handleChatRequest(body, { signal: req.signal });
+      const conversation = await startChatTurn(body);
+      return chatJson({ conversation }, 202);
     }),
   },
 };

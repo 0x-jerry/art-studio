@@ -1,3 +1,4 @@
+import type { UIMessage } from "ai";
 import type { ChatConversation } from "../../chat/conversations";
 import type {
   ChatAttachmentRef,
@@ -46,6 +47,41 @@ export async function fetchChatConversations(): Promise<ChatConversation[]> {
   if (!response.ok) throw new Error(await readError(response, "Failed to load chat history"));
   const data = (await response.json()) as { conversations?: unknown };
   return Array.isArray(data.conversations) ? (data.conversations as ChatConversation[]) : [];
+}
+
+export async function fetchChatConversation(id: string): Promise<ChatConversation | null> {
+  const response = await fetch(`/api/chat/conversations/${encodeURIComponent(id)}`, {
+    cache: "no-store",
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(await readError(response, "Failed to load chat history"));
+  const data = (await response.json()) as { conversation?: ChatConversation };
+  return data.conversation ?? null;
+}
+
+export async function startChatTurn(
+  conversationId: string,
+  messages: UIMessage[],
+): Promise<ChatConversation> {
+  const response = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conversationId, messages }),
+  });
+  if (!response.ok) throw new Error(await readError(response, "Failed to start chat"));
+  const data = (await response.json()) as { conversation?: ChatConversation };
+  if (!data.conversation) throw new Error("Chat request failed");
+  return data.conversation;
+}
+
+export async function stopChatTurn(conversationId: string): Promise<boolean> {
+  const response = await fetch(
+    `/api/chat/conversations/${encodeURIComponent(conversationId)}/stop`,
+    { method: "POST" },
+  );
+  if (!response.ok) throw new Error(await readError(response, "Failed to stop response"));
+  const data = (await response.json()) as { stopped?: unknown };
+  return data.stopped === true;
 }
 
 export async function saveChatConversation(

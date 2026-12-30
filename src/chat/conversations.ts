@@ -10,6 +10,7 @@ export type ChatConversation = ChatTranscript & {
   title: string;
   createdAt: number;
   updatedAt: number;
+  streaming?: boolean;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

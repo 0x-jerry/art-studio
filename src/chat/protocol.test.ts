@@ -46,6 +46,31 @@ test("accepts valid user and assistant UIMessage histories", () => {
   expect(isSafeAttachmentId(IMAGE_ID)).toBe(true);
 });
 
+test("accepts an in-progress tool part in a stopped assistant message", () => {
+  const parsed = parseChatRequest({
+    messages: [
+      userMessage([{ type: "text", text: "first" }], "u1"),
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-generate_image",
+            toolCallId: "call-1",
+            state: "input-streaming",
+            input: { prompt: "partial" },
+          },
+        ],
+      },
+      userMessage([{ type: "text", text: "continue" }], "u2"),
+    ],
+  });
+  expect(parsed.messages[1].parts[0]).toMatchObject({
+    type: "tool-generate_image",
+    state: "input-streaming",
+  });
+});
+
 test("rejects malformed roles, parts, URLs and limits", () => {
   expect(() => parseChatRequest({})).toThrow(ChatValidationError);
   expect(() => parseChatRequest({ messages: [] })).toThrow(ChatValidationError);

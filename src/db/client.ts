@@ -136,6 +136,7 @@ function migrateChatTablesIfNeeded(): void {
 }
 
 migrateChatTablesIfNeeded();
+db.run("UPDATE chat_messages SET status = 'stopped' WHERE status = 'streaming'");
 
 const startupTime = new Date().toISOString();
 db.query(

@@ -168,9 +168,19 @@ test("history filters by day, paginates and deletes", async () => {
       { conversation_id: "chat-1", id: "u1", position: 0 },
       { conversation_id: "chat-2", id: "u1", position: 0 },
     ]);
+    expect(
+      getChatConversation("chat-2"),
+    ).toMatchObject({ id: "chat-2", title: "newer chat" });
+    saveChatConversation({
+      ...conversation,
+      id: "chat-stream",
+      meta: { u1: { status: "streaming" } },
+      updatedAt: 400,
+    });
+    expect(getChatConversation("chat-stream")?.meta.u1).toEqual({ status: "streaming" });
     expect(deleteChatConversation("chat-1")).toBe(true);
     expect(deleteChatConversation("chat-1")).toBe(false);
-    expect(listChatConversations().map((item) => item.id)).toEqual(["chat-2"]);
+    expect(listChatConversations().map((item) => item.id)).toEqual(["chat-stream", "chat-2"]);
   } finally {
     closeDb();
     rmSync(dir, { recursive: true, force: true });

@@ -67,7 +67,7 @@ function toConversation(row: ConversationRow): ChatConversation | null {
       };
     }
   }
-  const transcript = sanitizeTranscript({ messages, meta });
+  const transcript = sanitizeTranscript({ messages, meta }, { preserveStreaming: true });
   if (transcript.messages.length === 0) return null;
   return {
     id: row.id,

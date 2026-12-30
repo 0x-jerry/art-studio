@@ -1,14 +1,22 @@
 import { convertToModelMessages, type UIMessage } from "ai";
+import {
+  getChatConversation,
+  listChatConversations,
+  saveChatConversation,
+} from "../db";
 import { ChatAttachmentError, resolveChatImage } from "./attachments";
 import { getLlmConfig, llmConfigStatus } from "./config";
+import { isValidConversationId, type ChatConversation } from "./conversations";
 import { createGenerationLimiter, createImageTool, type ImageToolAttachment } from "./imageTool";
 import {
+  ChatValidationError,
   MAX_TURN_ATTACHMENT_BYTES,
   MAX_UNIQUE_ATTACHMENTS,
   attachmentIdFromUrl,
   parseChatRequest,
 } from "./protocol";
-import { createChatAgentResponse, type PreparedChatTurn } from "./agent";
+import { createChatTurnManager } from "./turns";
+import type { PreparedChatTurn } from "./agent";
 
 export class ChatHttpError extends Error {
   constructor(
@@ -117,10 +125,45 @@ export async function prepareChatTurn(body: unknown): Promise<PreparedChatTurn> 
   return { config, messages, modelMessages, tools };
 }
 
-export async function handleChatRequest(
-  body: unknown,
-  options: { signal?: AbortSignal },
-): Promise<Response> {
+const turns = createChatTurnManager({
+  getConversation: getChatConversation,
+  saveConversation: saveChatConversation,
+});
+
+export function listChatConversationViews(): ChatConversation[] {
+  return listChatConversations().map((conversation) => turns.overlay(conversation));
+}
+
+export function getChatConversationView(id: string): ChatConversation | undefined {
+  const active = turns.getActiveView(id);
+  if (active) return active;
+  const stored = getChatConversation(id);
+  return stored ? turns.overlay(stored) : undefined;
+}
+
+export function isChatTurnActive(id: string): boolean {
+  return turns.isActive(id);
+}
+
+export function stopChatTurn(id: string): boolean {
+  return turns.stop(id);
+}
+
+export function discardChatTurn(id: string): void {
+  turns.discard(id);
+}
+
+export async function startChatTurn(body: unknown): Promise<ChatConversation> {
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    typeof (body as { conversationId?: unknown }).conversationId !== "string" ||
+    !isValidConversationId((body as { conversationId: string }).conversationId)
+  ) {
+    throw new ChatValidationError("conversationId is required");
+  }
+  const conversationId = (body as { conversationId: string }).conversationId;
   const prepared = await prepareChatTurn(body);
-  return createChatAgentResponse(prepared, options);
+  return turns.start(conversationId, prepared);
 }

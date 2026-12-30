@@ -159,7 +159,7 @@ export function ChatMessageList({
                       </p>
                     );
                   }
-                  if (part.state === "input-available") {
+                  if (part.state === "input-available" || part.state === "input-streaming") {
                     return (
                       <p key={`${message.id}-tool-${index}`} className="chat-tool-pending" role="status">
                         Queueing image generation...

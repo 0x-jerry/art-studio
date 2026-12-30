@@ -1,4 +1,12 @@
-import { createUIMessageStreamResponse, stepCountIs, streamText, toUIMessageStream, type ModelMessage, type UIMessage } from "ai";
+import {
+  createUIMessageStreamResponse,
+  stepCountIs,
+  streamText,
+  toUIMessageStream,
+  type ModelMessage,
+  type UIMessage,
+  type UIMessageChunk,
+} from "ai";
 import { createChatModel, toSafeChatError, type LlmConfig } from "./config";
 import { createImageTool, defaultWorkflowId, editWorkflows, imageWorkflows } from "./imageTool";
 import { MAX_COMPLETION_STEPS } from "./protocol";
@@ -33,10 +41,15 @@ function buildSystemPrompt(): string {
   ].join("\n");
 }
 
-export function createChatAgentResponse(
+export type ChatAgentStreamOptions = {
+  signal?: AbortSignal;
+  model?: ReturnType<typeof createChatModel>;
+};
+
+export function createChatAgentStream(
   input: PreparedChatTurn,
-  options: { signal?: AbortSignal; model?: ReturnType<typeof createChatModel> },
-): Response {
+  options: ChatAgentStreamOptions = {},
+): ReadableStream<UIMessageChunk> {
   const result = streamText({
     model: options.model ?? createChatModel(input.config),
     system: buildSystemPrompt(),
@@ -48,15 +61,21 @@ export function createChatAgentResponse(
     onError: () => {},
   });
 
-  const stream = toUIMessageStream({
+  return toUIMessageStream({
     stream: result.stream,
     tools: input.tools,
     originalMessages: input.messages,
+    generateMessageId: () => crypto.randomUUID(),
     onError: toSafeChatError,
   });
+}
 
+export function createChatAgentResponse(
+  input: PreparedChatTurn,
+  options: ChatAgentStreamOptions = {},
+): Response {
   return createUIMessageStreamResponse({
-    stream,
+    stream: createChatAgentStream(input, options),
     headers: { "Cache-Control": "no-cache" },
   });
 }

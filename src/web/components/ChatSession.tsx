@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DefaultChatTransport } from "ai";
-import { useChat } from "@ai-sdk/react";
+import type { UIMessage } from "ai";
 import { ALLOWED_CHAT_IMAGE_TYPES } from "../../chat/protocol";
-import { uploadChatImages } from "../chat/api";
+import {
+  fetchChatConversation,
+  startChatTurn,
+  stopChatTurn,
+  uploadChatImages,
+} from "../chat/api";
 import type { ChatConversation } from "../chat/history";
 import { generationIdsFromMessages, lastTurnHasQueuedGeneration } from "../chat/messages";
-import type { ChatMessageMeta, ChatTranscript } from "../chat/transcript";
 import { fallbackWorkflowName, isVideoFile } from "../generation";
 import { useChatGenerations } from "../hooks/useChatGenerations";
 import type { ChatAttachmentRef, Workflow } from "../types";
@@ -13,115 +16,104 @@ import { ChatComposer } from "./ChatComposer";
 import { ChatMessageList } from "./ChatMessageList";
 import { Lightbox, type LightboxItem } from "./Lightbox";
 
+const POLL_INTERVAL_MS = 300;
+const POLL_RETRY_MS = 1000;
+
 export interface ChatSessionProps {
   conversation: ChatConversation;
   workflowMap: Map<string, Workflow>;
   configDisabled: boolean;
-  onTranscriptChange: (transcript: ChatTranscript) => void;
+  onConversationChange: (conversation: ChatConversation) => void;
+}
+
+function createMessageId(): string {
+  try {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+  } catch {
+    // Fall back to a time-based id when crypto is unavailable.
+  }
+  return `message-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 export function ChatSession({
   conversation,
   workflowMap,
   configDisabled,
-  onTranscriptChange,
+  onConversationChange,
 }: ChatSessionProps) {
-  const [meta, setMeta] = useState<Record<string, ChatMessageMeta>>(conversation.meta);
-  const transport = useMemo(() => new DefaultChatTransport({ api: "/api/chat" }), []);
-  const { messages, sendMessage, status, error, stop, regenerate, clearError } = useChat({
-    id: conversation.id,
-    transport,
-    messages: conversation.messages,
-    onFinish: ({ message, isAbort, isError }) => {
-      setMeta((current) => ({
-        ...current,
-        [message.id]: {
-          status: isAbort ? "stopped" : isError ? "error" : "complete",
-          ...(current[message.id]?.error ? { error: current[message.id].error } : {}),
-        },
-      }));
-    },
-  });
-
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachmentRef[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ generationId: string; filename: string } | null>(null);
   const uploadController = useRef<AbortController | null>(null);
-  const lastEmittedRef = useRef({ messages: conversation.messages, meta: conversation.meta });
+
+  const messages = conversation.messages;
+  const meta = conversation.meta;
+  const streaming = Boolean(conversation.streaming);
 
   useEffect(() => {
     return () => uploadController.current?.abort();
   }, []);
 
   useEffect(() => {
-    const last = lastEmittedRef.current;
-    if (messages === last.messages && meta === last.meta) return;
-    lastEmittedRef.current = { messages, meta };
-    onTranscriptChange({ messages, meta });
-  }, [messages, meta, onTranscriptChange]);
+    if (!conversation.streaming) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let failures = 0;
 
-  useEffect(() => {
-    if (status !== "submitted" && status !== "streaming") return;
-    const last = messages[messages.length - 1];
-    if (!last || last.role !== "assistant") return;
-    setMeta((current) => {
-      if (current[last.id]?.status === "streaming") return current;
-      return { ...current, [last.id]: { status: "streaming" } };
-    });
-  }, [status, messages]);
+    async function poll() {
+      let keepPolling = true;
+      try {
+        const next = await fetchChatConversation(conversation.id);
+        if (cancelled) return;
+        if (!next) {
+          keepPolling = false;
+        } else {
+          onConversationChange(next);
+          keepPolling = Boolean(next.streaming);
+        }
+        failures = 0;
+      } catch {
+        failures += 1;
+      }
+      if (!cancelled && keepPolling) {
+        timer = setTimeout(() => void poll(), failures > 0 ? POLL_RETRY_MS : POLL_INTERVAL_MS);
+      }
+    }
 
-  useEffect(() => {
-    if (status !== "error") return;
-    const last = [...messages].reverse().find((message) => message.role === "assistant");
-    if (!last) return;
-    const message = error?.message ?? "Chat request failed";
-    setMeta((current) => {
-      if (current[last.id]?.status === "error" && current[last.id]?.error === message) return current;
-      return { ...current, [last.id]: { status: "error", error: message } };
-    });
-  }, [status, messages, error]);
+    timer = setTimeout(() => void poll(), 200);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [conversation.id, conversation.streaming, onConversationChange]);
 
-  const streaming = status === "submitted" || status === "streaming";
   const generationIds = useMemo(() => generationIdsFromMessages(messages), [messages]);
   const { generations } = useChatGenerations(generationIds);
-  const canRetry =
-    Boolean(error || sendError) && !streaming && !lastTurnHasQueuedGeneration(messages);
-  const chatError = sendError ?? (status === "error" ? error?.message ?? "Chat request failed" : null);
 
-  const lightboxItems = useMemo(() => {
-    const items: LightboxItem[] = [];
-    for (const id of generationIds) {
-      const generation = generations.get(id);
-      if (!generation || generation === "missing") continue;
-      const workflow = workflowMap.get(generation.workflow);
-      const workflowName = workflow?.name ?? fallbackWorkflowName(generation.workflow);
-      const tags = workflow?.tags ?? [];
-      generation.images.forEach((image, index) => {
-        if (isVideoFile(image.filename)) return;
-        items.push({
-          url: image.url,
-          filename: image.filename,
-          generation,
-          workflowName,
-          tags,
-          seed: image.seed ?? generation.seed + index,
-        });
-      });
-    }
-    return items;
-  }, [generationIds, generations, workflowMap]);
-  const lightboxIndex = preview
-    ? lightboxItems.findIndex(
-        (item) => item.generation.id === preview.generationId && item.filename === preview.filename,
-      )
-    : -1;
+  const lastMessage = messages[messages.length - 1];
+  const lastMeta = lastMessage ? meta[lastMessage.id] : undefined;
+  const lastAssistantFailed = Boolean(
+    lastMessage?.role === "assistant" && lastMeta?.status === "error",
+  );
+  const chatError =
+    sendError ??
+    (lastAssistantFailed ? (lastMeta?.error ?? "Chat request failed") : null);
+  const canRetry =
+    lastAssistantFailed &&
+    !streaming &&
+    !starting &&
+    messages.slice(0, -1).at(-1)?.role === "user" &&
+    !lastTurnHasQueuedGeneration(messages);
 
   const addFiles = useCallback(
     async (files: File[]) => {
-      if (files.length === 0 || uploading || streaming) return;
+      if (files.length === 0 || uploading || streaming || starting) return;
       setAttachmentError(null);
       if (attachments.length + files.length > 4) {
         setAttachmentError("Attach at most 4 images per message.");
@@ -154,45 +146,89 @@ export function ChatSession({
         uploadController.current = null;
       }
     },
-    [attachments.length, uploading, streaming],
+    [attachments.length, uploading, streaming, starting],
   );
 
   async function submitMessage() {
     const text = draft.trim();
     if (!text && attachments.length === 0) return;
-    if (configDisabled || streaming || uploading) return;
-    const files = attachments.map((attachment) => ({
-      type: "file" as const,
-      url: attachment.url,
-      mediaType: attachment.mime,
-      filename: attachment.name,
-    }));
-    setDraft("");
-    setAttachments([]);
-    setAttachmentError(null);
+    if (configDisabled || streaming || starting || uploading) return;
+    const parts: UIMessage["parts"] = [];
+    if (text) parts.push({ type: "text", text });
+    for (const attachment of attachments) {
+      parts.push({
+        type: "file",
+        url: attachment.url,
+        mediaType: attachment.mime,
+        filename: attachment.name,
+      });
+    }
+    const userMessage: UIMessage = { id: createMessageId(), role: "user", parts };
+    setStarting(true);
     setSendError(null);
+    setAttachmentError(null);
     setPreview(null);
     try {
-      if (text) {
-        await sendMessage({ text, ...(files.length > 0 ? { files } : {}) });
-      } else {
-        await sendMessage({ files });
-      }
+      const next = await startChatTurn(conversation.id, [...messages, userMessage]);
+      onConversationChange(next);
+      setDraft("");
+      setAttachments([]);
     } catch (caught) {
       setSendError(caught instanceof Error ? caught.message : "Failed to send message");
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  async function stop() {
+    try {
+      await stopChatTurn(conversation.id);
+    } catch (caught) {
+      setSendError(caught instanceof Error ? caught.message : "Failed to stop response");
     }
   }
 
   async function retry() {
-    if (streaming || lastTurnHasQueuedGeneration(messages)) return;
+    if (!canRetry) return;
+    setStarting(true);
     setSendError(null);
-    clearError();
     try {
-      await regenerate();
+      const next = await startChatTurn(conversation.id, messages.slice(0, -1));
+      onConversationChange(next);
     } catch (caught) {
       setSendError(caught instanceof Error ? caught.message : "Failed to retry");
+    } finally {
+      setStarting(false);
     }
   }
+
+  const lightboxItems = useMemo(() => {
+    const items: LightboxItem[] = [];
+    for (const id of generationIds) {
+      const generation = generations.get(id);
+      if (!generation || generation === "missing") continue;
+      const workflow = workflowMap.get(generation.workflow);
+      const workflowName = workflow?.name ?? fallbackWorkflowName(generation.workflow);
+      const tags = workflow?.tags ?? [];
+      generation.images.forEach((image, index) => {
+        if (isVideoFile(image.filename)) return;
+        items.push({
+          url: image.url,
+          filename: image.filename,
+          generation,
+          workflowName,
+          tags,
+          seed: image.seed ?? generation.seed + index,
+        });
+      });
+    }
+    return items;
+  }, [generationIds, generations, workflowMap]);
+  const lightboxIndex = preview
+    ? lightboxItems.findIndex(
+        (item) => item.generation.id === preview.generationId && item.filename === preview.filename,
+      )
+    : -1;
 
   return (
     <>
@@ -201,14 +237,14 @@ export function ChatSession({
         meta={meta}
         generations={generations}
         workflowMap={workflowMap}
-        streaming={streaming}
+        streaming={streaming || starting}
         onOpenImage={(generationId, filename) => setPreview({ generationId, filename })}
         onExamplePrompt={setDraft}
       />
 
-      {(chatError || canRetry) && (
+      {chatError && (
         <div className="inline-alert inline-alert-danger chat-error-bar" role="alert">
-          <span>{chatError ?? "The response was interrupted."}</span>
+          <span>{chatError}</span>
           {canRetry && (
             <button
               className="button button-small button-secondary"
@@ -232,6 +268,7 @@ export function ChatSession({
           setAttachments((current) => current.filter((attachment) => attachment.id !== id))
         }
         uploading={uploading}
+        starting={starting}
         streaming={streaming}
         disabled={configDisabled}
         error={attachmentError}

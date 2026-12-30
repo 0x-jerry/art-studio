@@ -190,10 +190,27 @@ function sanitizePart(
       throw new ChatValidationError(`${field}: tool parts are only allowed on assistant messages`);
     }
     const toolCallId = readString(raw.toolCallId, `${field}.toolCallId`, 200);
-    if (raw.state !== "input-available" && raw.state !== "output-available" && raw.state !== "output-error") {
+    if (
+      raw.state !== "input-streaming" &&
+      raw.state !== "input-available" &&
+      raw.state !== "output-available" &&
+      raw.state !== "output-error"
+    ) {
       throw new ChatValidationError(`${field}.state is not a completed tool state`);
     }
     const input = sanitizeToolInput(raw.input);
+    if (raw.state === "input-streaming") {
+      return {
+        part: {
+          type: "tool-generate_image",
+          toolCallId,
+          state: "input-streaming",
+          input,
+        } as UIMessage["parts"][number],
+        textChars: 0,
+        fileId: null,
+      };
+    }
     if (raw.state === "output-error") {
       const errorText = readString(raw.errorText, `${field}.errorText`, 2000);
       return {

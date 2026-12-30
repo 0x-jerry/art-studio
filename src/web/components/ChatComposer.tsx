@@ -11,6 +11,7 @@ export interface ChatComposerProps {
   onAddFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
   uploading: boolean;
+  starting: boolean;
   streaming: boolean;
   disabled: boolean;
   error: string | null;
@@ -25,6 +26,7 @@ export function ChatComposer({
   onAddFiles,
   onRemoveAttachment,
   uploading,
+  starting,
   streaming,
   disabled,
   error,
@@ -32,8 +34,9 @@ export function ChatComposer({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
+  const busy = streaming || starting;
   const canSend =
-    !disabled && !uploading && !streaming && (value.trim().length > 0 || attachments.length > 0);
+    !disabled && !uploading && !busy && (value.trim().length > 0 || attachments.length > 0);
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -56,7 +59,7 @@ export function ChatComposer({
       }}
       onDragOver={(event) => {
         event.preventDefault();
-        if (!disabled && !uploading && !streaming) setDragging(true);
+        if (!disabled && !uploading && !busy) setDragging(true);
       }}
       onDragLeave={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
@@ -64,7 +67,7 @@ export function ChatComposer({
       onDrop={(event) => {
         event.preventDefault();
         setDragging(false);
-        if (disabled || uploading || streaming) return;
+        if (disabled || uploading || busy) return;
         const files = Array.from(event.dataTransfer.files);
         if (files.length > 0) onAddFiles(files);
       }}
@@ -79,7 +82,7 @@ export function ChatComposer({
                 className="chat-attachment-remove"
                 aria-label={`Remove ${attachment.name}`}
                 title={`Remove ${attachment.name}`}
-                disabled={streaming}
+                disabled={busy}
                 onClick={() => onRemoveAttachment(attachment.id)}
               >
                 <Icon name="close" size={13} />
@@ -102,7 +105,7 @@ export function ChatComposer({
           type="file"
           accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
           multiple
-          disabled={disabled || uploading || streaming || attachments.length >= 4}
+          disabled={disabled || uploading || busy || attachments.length >= 4}
           onChange={(event) => {
             const files = Array.from(event.target.files ?? []);
             event.target.value = "";
@@ -114,7 +117,7 @@ export function ChatComposer({
           type="button"
           aria-label="Attach images"
           title="Attach images"
-          disabled={disabled || uploading || streaming || attachments.length >= 4}
+          disabled={disabled || uploading || busy || attachments.length >= 4}
           onClick={() => inputRef.current?.click()}
         >
           <Icon name="image" size={18} />
@@ -130,7 +133,7 @@ export function ChatComposer({
           aria-label="Message"
           onChange={(event) => onChange(event.target.value)}
           onPaste={(event) => {
-            if (disabled || uploading || streaming) return;
+            if (disabled || uploading || busy) return;
             const files = Array.from(event.clipboardData.files);
             if (files.length > 0) {
               event.preventDefault();

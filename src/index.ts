@@ -16,6 +16,10 @@ const server = Bun.serve({
   development: development ? { hmr: true } : false,
   routes: {
     "/": indexHtml,
+    "/history": indexHtml,
+    "/history/": {
+      GET: () => new Response(null, { status: 308, headers: { Location: "/history" } }),
+    },
     ...apiRoutes,
     "/api/shutdown": {
       POST: () => {

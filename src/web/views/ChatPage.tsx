@@ -1,26 +1,30 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DefaultChatTransport } from "ai";
-import { useChat } from "@ai-sdk/react";
-import type { UIMessage } from "ai";
-import { ALLOWED_CHAT_IMAGE_TYPES } from "../../chat/protocol";
-import { ChatComposer } from "../components/ChatComposer";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChatConfigPanel } from "../components/ChatConfigPanel";
-import { ChatMessageList } from "../components/ChatMessageList";
-import { Lightbox, type LightboxItem } from "../components/Lightbox";
+import { ChatSession } from "../components/ChatSession";
 import { Topbar } from "../components/Topbar";
-import { fallbackWorkflowName, isVideoFile } from "../generation";
 import { useAppChrome } from "../hooks/useAppChrome";
-import { useChatGenerations } from "../hooks/useChatGenerations";
 import { useWorkflows } from "../hooks/useWorkflows";
-import { fetchChatConfig, saveChatConfig, uploadChatImages } from "../chat/api";
+import { fetchChatConfig, saveChatConfig } from "../chat/api";
 import {
-  generationIdsFromMessages,
-  lastTurnHasQueuedGeneration,
-} from "../chat/messages";
-import { loadTranscript, saveTranscript, type ChatMessageMeta } from "../chat/transcript";
-import type { ChatAttachmentRef, ChatConfig, ChatConfigInput } from "../types";
+  createConversation,
+  deriveConversationTitle,
+  loadHistory,
+  NEW_CHAT_TITLE,
+  normalizeChatMeta,
+  saveHistory,
+  type ChatConversation,
+} from "../chat/history";
+import type { ChatTranscript } from "../chat/transcript";
+import type { ChatConfig, ChatConfigInput } from "../types";
 
-const CHAT_ID = "artstudio-chat";
+function formatHistoryTime(timestamp: number): string {
+  const date = new Date(timestamp);
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) {
+    return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+  return date.toLocaleDateString([], { month: "short", day: "numeric" });
+}
 
 export function ChatPage() {
   useEffect(() => {
@@ -37,23 +41,22 @@ export function ChatPage() {
     shutdownServer,
   } = useAppChrome();
   const workflowMap = useWorkflows();
-  const initialTranscript = useMemo(() => loadTranscript(), []);
-  const [meta, setMeta] = useState<Record<string, ChatMessageMeta>>(initialTranscript.meta);
-  const transport = useMemo(() => new DefaultChatTransport({ api: "/api/chat" }), []);
-  const { messages, sendMessage, status, error, stop, regenerate, setMessages, clearError } = useChat({
-    id: CHAT_ID,
-    transport,
-    messages: initialTranscript.messages,
-    onFinish: ({ message, isAbort, isError }) => {
-      setMeta((current) => ({
-        ...current,
-        [message.id]: {
-          status: isAbort ? "stopped" : isError ? "error" : "complete",
-          ...(current[message.id]?.error ? { error: current[message.id].error } : {}),
-        },
-      }));
-    },
-  });
+
+  const initialHistory = useMemo(() => {
+    const loaded = loadHistory();
+    if (loaded.conversations.length > 0) {
+      return {
+        conversations: loaded.conversations,
+        activeId: loaded.activeId ?? loaded.conversations[0].id,
+      };
+    }
+    const draft = createConversation();
+    return { conversations: [draft], activeId: draft.id };
+  }, []);
+  const [conversations, setConversations] = useState<ChatConversation[]>(
+    initialHistory.conversations,
+  );
+  const [activeId, setActiveId] = useState(initialHistory.activeId);
 
   const [config, setConfig] = useState<ChatConfig | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
@@ -61,13 +64,6 @@ export function ChatPage() {
   const [configOpen, setConfigOpen] = useState(false);
   const [configSaving, setConfigSaving] = useState(false);
   const [configSaveError, setConfigSaveError] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [attachments, setAttachments] = useState<ChatAttachmentRef[]>([]);
-  const [uploading, setUploading] = useState(false);
-  const [attachmentError, setAttachmentError] = useState<string | null>(null);
-  const [sendError, setSendError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{ generationId: string; filename: string } | null>(null);
-  const uploadController = useRef<AbortController | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,157 +84,58 @@ export function ChatPage() {
   }, [configKey]);
 
   useEffect(() => {
-    return () => uploadController.current?.abort();
-  }, []);
+    saveHistory(conversations, activeId);
+  }, [conversations, activeId]);
 
-  useEffect(() => {
-    saveTranscript({ messages, meta });
-  }, [messages, meta]);
-
-  useEffect(() => {
-    if (status !== "submitted" && status !== "streaming") return;
-    const last = messages[messages.length - 1];
-    if (!last || last.role !== "assistant") return;
-    setMeta((current) => {
-      if (current[last.id]?.status === "streaming") return current;
-      return { ...current, [last.id]: { status: "streaming" } };
-    });
-  }, [status, messages]);
-
-  useEffect(() => {
-    if (status !== "error") return;
-    const last = [...messages].reverse().find((message) => message.role === "assistant");
-    if (!last) return;
-    const message = error?.message ?? "Chat request failed";
-    setMeta((current) => {
-      if (current[last.id]?.status === "error" && current[last.id]?.error === message) return current;
-      return { ...current, [last.id]: { status: "error", error: message } };
-    });
-  }, [status, messages, error]);
-
-  const streaming = status === "submitted" || status === "streaming";
-  const generationIds = useMemo(() => generationIdsFromMessages(messages), [messages]);
-  const { generations, reset: resetGenerations } = useChatGenerations(generationIds);
-  const canRetry =
-    Boolean(error || sendError) && !streaming && !lastTurnHasQueuedGeneration(messages);
-  const chatError = sendError ?? (status === "error" ? error?.message ?? "Chat request failed" : null);
-
-  const lightboxItems = useMemo(() => {
-    const items: LightboxItem[] = [];
-    for (const id of generationIds) {
-      const generation = generations.get(id);
-      if (!generation || generation === "missing") continue;
-      const workflow = workflowMap.get(generation.workflow);
-      const workflowName = workflow?.name ?? fallbackWorkflowName(generation.workflow);
-      const tags = workflow?.tags ?? [];
-      generation.images.forEach((image, index) => {
-        if (isVideoFile(image.filename)) return;
-        items.push({
-          url: image.url,
-          filename: image.filename,
-          generation,
-          workflowName,
-          tags,
-          seed: image.seed ?? generation.seed + index,
-        });
-      });
-    }
-    return items;
-  }, [generationIds, generations, workflowMap]);
-  const lightboxIndex = preview
-    ? lightboxItems.findIndex(
-        (item) => item.generation.id === preview.generationId && item.filename === preview.filename,
-      )
-    : -1;
-
-  const addFiles = useCallback(
-    async (files: File[]) => {
-      if (files.length === 0 || uploading || streaming) return;
-      setAttachmentError(null);
-      if (attachments.length + files.length > 4) {
-        setAttachmentError("Attach at most 4 images per message.");
-        return;
-      }
-      const tooLarge = files.find((file) => file.size > 20 * 1024 * 1024);
-      if (tooLarge) {
-        setAttachmentError("Each image must be at most 20 MB.");
-        return;
-      }
-      const unsupported = files.find(
-        (file) => file.type && !ALLOWED_CHAT_IMAGE_TYPES.has(file.type.toLowerCase()),
-      );
-      if (unsupported) {
-        setAttachmentError("Only PNG, JPEG, WebP, GIF and BMP images are supported.");
-        return;
-      }
-      const controller = new AbortController();
-      uploadController.current = controller;
-      setUploading(true);
-      try {
-        const refs = await uploadChatImages(files, controller.signal);
-        setAttachments((current) => [...current, ...refs].slice(0, 4));
-      } catch (caught) {
-        if (!(caught instanceof DOMException && caught.name === "AbortError")) {
-          setAttachmentError(caught instanceof Error ? caught.message : "Failed to upload images");
-        }
-      } finally {
-        setUploading(false);
-        uploadController.current = null;
-      }
-    },
-    [attachments.length, uploading, streaming],
+  const activeConversation =
+    conversations.find((conversation) => conversation.id === activeId) ?? conversations[0];
+  const historyList = useMemo(
+    () => [...conversations].sort((left, right) => right.updatedAt - left.updatedAt),
+    [conversations],
   );
 
-  async function submitMessage() {
-    const text = draft.trim();
-    if (!text && attachments.length === 0) return;
-    if (!config?.configured || streaming || uploading) return;
-    const files = attachments.map((attachment) => ({
-      type: "file" as const,
-      url: attachment.url,
-      mediaType: attachment.mime,
-      filename: attachment.name,
-    }));
-    setDraft("");
-    setAttachments([]);
-    setAttachmentError(null);
-    setSendError(null);
-    setPreview(null);
-    try {
-      if (text) {
-        await sendMessage({ text, ...(files.length > 0 ? { files } : {}) });
-      } else {
-        await sendMessage({ files });
-      }
-    } catch (caught) {
-      setSendError(caught instanceof Error ? caught.message : "Failed to send message");
-    }
+  const updateConversation = useCallback((id: string, transcript: ChatTranscript) => {
+    setConversations((current) => {
+      let changed = false;
+      const next = current.map((conversation) => {
+        if (conversation.id !== id) return conversation;
+        if (
+          conversation.messages === transcript.messages &&
+          conversation.meta === transcript.meta
+        ) {
+          return conversation;
+        }
+        changed = true;
+        const hasMessages = transcript.messages.length > 0;
+        return {
+          ...conversation,
+          title: hasMessages ? deriveConversationTitle(transcript.messages) : conversation.title,
+          updatedAt: hasMessages ? Date.now() : conversation.updatedAt,
+          messages: transcript.messages,
+          meta: normalizeChatMeta(transcript.meta),
+        };
+      });
+      return changed ? next : current;
+    });
+  }, []);
+
+  const handleTranscriptChange = useCallback(
+    (transcript: ChatTranscript) => updateConversation(activeConversation.id, transcript),
+    [activeConversation.id, updateConversation],
+  );
+
+  function switchConversation(id: string) {
+    if (id === activeId) return;
+    setConversations((current) =>
+      current.filter((conversation) => conversation.messages.length > 0 || conversation.id === id),
+    );
+    setActiveId(id);
   }
 
-  async function retry() {
-    if (streaming || lastTurnHasQueuedGeneration(messages)) return;
-    setSendError(null);
-    clearError();
-    try {
-      await regenerate();
-    } catch (caught) {
-      setSendError(caught instanceof Error ? caught.message : "Failed to retry");
-    }
-  }
-
-  async function newChat() {
-    if (messages.length === 0) return;
-    if (!window.confirm("Start a new chat? This clears the current conversation.")) return;
-    if (streaming) await stop();
-    setMessages([]);
-    setMeta({});
-    setDraft("");
-    setAttachments([]);
-    setAttachmentError(null);
-    setSendError(null);
-    setPreview(null);
-    clearError();
-    resetGenerations();
+  function newChat() {
+    const draft = createConversation();
+    setConversations((current) => [...current.filter((conversation) => conversation.messages.length > 0), draft]);
+    setActiveId(draft.id);
   }
 
   async function saveConfig(input: ChatConfigInput) {
@@ -250,7 +147,6 @@ export function ChatPage() {
       setConfig(saved);
       setConfigError(null);
       setConfigOpen(false);
-      setSendError(null);
     } catch (caught) {
       setConfigSaveError(caught instanceof Error ? caught.message : "Failed to save model settings");
     } finally {
@@ -273,124 +169,109 @@ export function ChatPage() {
           shuttingDown={shuttingDown}
         />
         <main className="chat-main">
-          <div className="chat-shell">
-            <div className="chat-toolbar">
-              <div>
-                <p className="overline">Image assistant</p>
-                <h1>Chat</h1>
+          <div className="chat-layout">
+            <aside className="chat-history" aria-label="Chat history">
+              <div className="chat-history-head">
+                <p className="overline">History</p>
               </div>
-              <div className="chat-toolbar-actions">
-                <button
-                  className="button button-secondary button-small"
-                  type="button"
-                  aria-expanded={configOpen}
-                  onClick={() => {
-                    setConfigSaveError(null);
-                    setConfigOpen((open) => !open);
-                  }}
-                >
-                  Model settings
-                </button>
-                <button
-                  className="button button-secondary button-small"
-                  type="button"
-                  disabled={messages.length === 0}
-                  onClick={() => void newChat()}
-                >
-                  New chat
-                </button>
+              <div className="chat-history-list">
+                {historyList.map((conversation) => (
+                  <button
+                    key={conversation.id}
+                    className={`chat-history-item${conversation.id === activeId ? " is-active" : ""}`}
+                    type="button"
+                    aria-current={conversation.id === activeId ? "page" : undefined}
+                    title={conversation.title || NEW_CHAT_TITLE}
+                    onClick={() => switchConversation(conversation.id)}
+                  >
+                    <span className="chat-history-title">
+                      {conversation.title || NEW_CHAT_TITLE}
+                    </span>
+                    <span className="chat-history-time">
+                      {formatHistoryTime(conversation.updatedAt)}
+                    </span>
+                  </button>
+                ))}
               </div>
-            </div>
+            </aside>
 
-            {configError && (
-              <div className="inline-alert inline-alert-danger chat-notice" role="alert">
-                <span>{configError}</span>
-                <button
-                  className="button button-small button-secondary"
-                  type="button"
-                  onClick={() => setConfigKey((key) => key + 1)}
-                >
-                  Retry
-                </button>
+            <div className="chat-shell">
+              <div className="chat-toolbar">
+                <div>
+                  <p className="overline">Image assistant</p>
+                  <h1>Chat</h1>
+                </div>
+                <div className="chat-toolbar-actions">
+                  <button
+                    className="button button-secondary button-small"
+                    type="button"
+                    aria-expanded={configOpen}
+                    onClick={() => {
+                      setConfigSaveError(null);
+                      setConfigOpen((open) => !open);
+                    }}
+                  >
+                    Model settings
+                  </button>
+                  <button
+                    className="button button-secondary button-small"
+                    type="button"
+                    disabled={activeConversation.messages.length === 0}
+                    onClick={newChat}
+                  >
+                    New chat
+                  </button>
+                </div>
               </div>
-            )}
-            {config && !config.configured && !configOpen && (
-              <div className="inline-alert chat-notice" role="status">
-                <span>Chat needs an OpenAI-compatible model.</span>
-                <button
-                  className="button button-small button-secondary"
-                  type="button"
-                  onClick={() => setConfigOpen(true)}
-                >
-                  Configure
-                </button>
-              </div>
-            )}
-            {config && configOpen && (
-              <ChatConfigPanel
-                config={config}
-                saving={configSaving}
-                error={configSaveError}
-                onSave={(input) => void saveConfig(input)}
-                onClose={() => {
-                  setConfigSaveError(null);
-                  setConfigOpen(false);
-                }}
-              />
-            )}
 
-            <ChatMessageList
-              messages={messages}
-              meta={meta}
-              generations={generations}
-              workflowMap={workflowMap}
-              streaming={streaming}
-              onOpenImage={(generationId, filename) => setPreview({ generationId, filename })}
-              onExamplePrompt={setDraft}
-            />
-
-            {(chatError || canRetry) && (
-              <div className="inline-alert inline-alert-danger chat-error-bar" role="alert">
-                <span>{chatError ?? "The response was interrupted."}</span>
-                {canRetry && (
+              {configError && (
+                <div className="inline-alert inline-alert-danger chat-notice" role="alert">
+                  <span>{configError}</span>
                   <button
                     className="button button-small button-secondary"
                     type="button"
-                    onClick={() => void retry()}
+                    onClick={() => setConfigKey((key) => key + 1)}
                   >
                     Retry
                   </button>
-                )}
-              </div>
-            )}
+                </div>
+              )}
+              {config && !config.configured && !configOpen && (
+                <div className="inline-alert chat-notice" role="status">
+                  <span>Chat needs an OpenAI-compatible model.</span>
+                  <button
+                    className="button button-small button-secondary"
+                    type="button"
+                    onClick={() => setConfigOpen(true)}
+                  >
+                    Configure
+                  </button>
+                </div>
+              )}
+              {config && configOpen && (
+                <ChatConfigPanel
+                  config={config}
+                  saving={configSaving}
+                  error={configSaveError}
+                  onSave={(input) => void saveConfig(input)}
+                  onClose={() => {
+                    setConfigSaveError(null);
+                    setConfigOpen(false);
+                  }}
+                />
+              )}
 
-            <ChatComposer
-              value={draft}
-              onChange={setDraft}
-              onSubmit={() => void submitMessage()}
-              onStop={() => void stop()}
-              attachments={attachments}
-              onAddFiles={(files) => void addFiles(files)}
-              onRemoveAttachment={(id) =>
-                setAttachments((current) => current.filter((attachment) => attachment.id !== id))
-              }
-              uploading={uploading}
-              streaming={streaming}
-              disabled={configDisabled}
-              error={attachmentError}
-            />
+              <ChatSession
+                key={activeConversation.id}
+                conversation={activeConversation}
+                workflowMap={workflowMap}
+                configDisabled={configDisabled}
+                onTranscriptChange={handleTranscriptChange}
+              />
+            </div>
           </div>
         </main>
       </div>
-      <Lightbox
-        items={lightboxItems}
-        index={lightboxIndex}
-        onClose={() => setPreview(null)}
-        onIndexChange={(index) => {
-          const item = lightboxItems[index];
-          if (item) setPreview({ generationId: item.generation.id, filename: item.filename });
-        }}
-      />
     </>
   );
 }

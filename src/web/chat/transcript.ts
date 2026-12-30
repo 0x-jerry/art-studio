@@ -137,21 +137,24 @@ function sanitizeMeta(raw: unknown, messages: UIMessage[]): Record<string, ChatM
   return result;
 }
 
+export function sanitizeTranscript(raw: unknown): ChatTranscript {
+  if (!isRecord(raw) || !Array.isArray(raw.messages)) return emptyTranscript();
+  const messages: UIMessage[] = [];
+  for (const item of raw.messages) {
+    const message = sanitizeMessage(item);
+    if (message) messages.push(message);
+  }
+  const capped = messages.slice(-MAX_MESSAGES);
+  return { messages: capped, meta: sanitizeMeta(raw.meta, capped) };
+}
+
 export function loadTranscript(): ChatTranscript {
   try {
     const storage = globalThis.localStorage;
     if (!storage) return emptyTranscript();
     const raw = storage.getItem(STORAGE_KEY);
     if (!raw) return emptyTranscript();
-    const parsed: unknown = JSON.parse(raw);
-    if (!isRecord(parsed) || !Array.isArray(parsed.messages)) return emptyTranscript();
-    const messages: UIMessage[] = [];
-    for (const item of parsed.messages) {
-      const message = sanitizeMessage(item);
-      if (message) messages.push(message);
-    }
-    const capped = messages.slice(-MAX_MESSAGES);
-    return { messages: capped, meta: sanitizeMeta(parsed.meta, capped) };
+    return sanitizeTranscript(JSON.parse(raw));
   } catch {
     return emptyTranscript();
   }

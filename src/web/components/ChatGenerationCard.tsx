@@ -59,7 +59,7 @@ export function ChatGenerationCard({ generation, workflowName, onOpenImage }: Ch
       )}
 
       {images.length > 0 && (
-        <div className="chat-generation-images">
+        <div className={`chat-generation-images${images.length === 1 ? " is-single" : ""}`}>
           {images.map((image) => (
             <button
               key={image.filename}

@@ -175,7 +175,7 @@ Record best seed, prompt, workflow and settings with outputs. Failed generations
 - Only image workflows are exposed to the tool (`t2i` and not `t2v`/`i2v`), so `wan22-5b` is excluded. Attached images can be passed via `input_image_ids` to `i2i` workflows with `max_input_images > 0`.
 - Limits: 40 messages, 8,000 chars per message, 40,000 total chars, 4 attachments per message, 8 unique attachments and 30 MB per turn, 4 completion steps, 4 successful generations per turn, and tool `batch_size` max 4.
 - Uploads are validated by MIME type and magic bytes; SVG/HTML are rejected. Chat endpoints are same-origin only and do not return wildcard CORS headers.
-- Transcripts (UIMessages plus per-message status, without image bytes) are stored in `localStorage` under `artstudio-chat-v1`; uploaded files live under `CHAT_UPLOAD_DIR`. Missing attachments or deleted generations degrade to placeholders/notes.
+- Conversations (UIMessages plus per-message status, without image bytes) are stored in `localStorage` under `artstudio-chat-history-v1` (max 30 conversations); the legacy `artstudio-chat-v1` transcript is migrated on load. The History sidebar switches conversations, and New chat starts a separate conversation. Uploaded files live under `CHAT_UPLOAD_DIR`. Missing attachments or deleted generations degrade to placeholders/notes.
 - Stop aborts the model request and marks the message stopped, but does not cancel a generation that was already queued in ComfyUI.
 
 ## Notes

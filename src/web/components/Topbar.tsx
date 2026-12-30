@@ -3,7 +3,7 @@ import { useFloatingDetails } from "../floating";
 import type { ComfyStatus } from "../types";
 import { EngineMenu } from "./EngineMenu";
 import { Icon } from "./Icon";
-import { RouteLink } from "./RouteLink";
+import { Link } from "react-router";
 import { ThemeToggle } from "./ThemeToggle";
 
 export interface TopbarProps {
@@ -50,14 +50,14 @@ export function Topbar({
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <RouteLink className="brand" to="/" aria-label="Art Studio home">
+        <Link className="brand" to="/" aria-label="Art Studio home">
           <span className="brand-mark" aria-hidden="true">
             <Icon name="image" size={18} />
           </span>
           <span className="brand-name brand-name-full">Art Studio</span>
           <span className="brand-name brand-name-short">Studio</span>
           <span className="brand-tag">Local</span>
-        </RouteLink>
+        </Link>
         <div className="topbar-actions">
           <EngineMenu
             comfyStatus={comfyStatus}

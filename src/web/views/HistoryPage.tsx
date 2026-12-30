@@ -12,6 +12,10 @@ import { useWorkflows } from "../hooks/useWorkflows";
 import type { WorkflowOption } from "../types";
 
 export function HistoryPage() {
+  useEffect(() => {
+    document.title = "Art Studio — Generation History";
+  }, []);
+
   const workflowMap = useWorkflows();
   const [workflowFilter, setWorkflowFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("");

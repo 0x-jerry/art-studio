@@ -1,22 +1,18 @@
-import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { HistoryPage } from "./views/HistoryPage";
 import { WelcomePage } from "./views/WelcomePage";
-import { useRoute } from "./router";
-
-const PAGE_TITLES = {
-  welcome: "Art Studio",
-  history: "Art Studio — Generation History",
-} as const;
 
 function App() {
-  const route = useRoute();
-
-  useEffect(() => {
-    document.title = PAGE_TITLES[route];
-  }, [route]);
-
-  return route === "history" ? <HistoryPage /> : <WelcomePage />;
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<WelcomePage />} />
+        <Route path="/history" element={<HistoryPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
 }
 
 const root = document.getElementById("root");

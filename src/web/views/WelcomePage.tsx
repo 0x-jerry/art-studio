@@ -1,19 +1,24 @@
+import { useEffect } from "react";
+import { Link } from "react-router";
 import { Icon } from "../components/Icon";
-import { RouteLink } from "../components/RouteLink";
 import { ThemeToggle } from "../components/ThemeToggle";
 
 export function WelcomePage() {
+  useEffect(() => {
+    document.title = "Art Studio";
+  }, []);
+
   return (
     <div className="welcome-page">
       <header className="welcome-header">
-        <RouteLink className="brand" to="/" aria-label="Art Studio home">
+        <Link className="brand" to="/" aria-label="Art Studio home">
           <span className="brand-mark" aria-hidden="true">
             <Icon name="image" size={18} />
           </span>
           <span className="brand-name brand-name-full">Art Studio</span>
           <span className="brand-name brand-name-short">Studio</span>
           <span className="brand-tag">Local</span>
-        </RouteLink>
+        </Link>
         <ThemeToggle />
       </header>
       <main className="welcome-main">
@@ -24,10 +29,10 @@ export function WelcomePage() {
             Generate, edit, and revisit images and videos in a private workspace backed by your
             local ComfyUI setup.
           </p>
-          <RouteLink className="button button-primary welcome-cta" to="/history">
+          <Link className="button button-primary welcome-cta" to="/history">
             <Icon name="image" size={17} />
             Browse history
-          </RouteLink>
+          </Link>
         </section>
       </main>
     </div>

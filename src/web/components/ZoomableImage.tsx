@@ -28,16 +28,7 @@ export function ZoomableImage({ src, alt }: ZoomableImageProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
   function clamp(next: ZoomView): ZoomView {
-    if (next.scale <= 1) return { ...next, x: 0, y: 0 };
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return next;
-    const maxX = (rect.width * (next.scale - 1)) / 2;
-    const maxY = (rect.height * (next.scale - 1)) / 2;
-    return {
-      scale: next.scale,
-      x: Math.max(-maxX, Math.min(maxX, next.x)),
-      y: Math.max(-maxY, Math.min(maxY, next.y)),
-    };
+    return { ...next, scale: Math.min(MAX_SCALE, Math.max(MIN_SCALE, next.scale)) };
   }
 
   function apply(next: ZoomView) {
@@ -50,10 +41,6 @@ export function ZoomableImage({ src, alt }: ZoomableImageProps) {
     const current = viewRef.current;
     const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, target));
     if (scale === current.scale) return;
-    if (scale <= 1) {
-      apply({ scale, x: 0, y: 0 });
-      return;
-    }
     const rect = containerRef.current?.getBoundingClientRect();
     const centerX = rect ? rect.left + rect.width / 2 : 0;
     const centerY = rect ? rect.top + rect.height / 2 : 0;
@@ -140,7 +127,7 @@ export function ZoomableImage({ src, alt }: ZoomableImageProps) {
     let originY = 0;
 
     const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0 || isControl(event.target) || viewRef.current.scale <= 1) return;
+      if (event.button !== 0 || isControl(event.target)) return;
       pointerId = event.pointerId;
       startX = event.clientX;
       startY = event.clientY;
@@ -203,7 +190,7 @@ export function ZoomableImage({ src, alt }: ZoomableImageProps) {
     <div
       ref={containerRef}
       className={`lightbox-image-frame${dragging ? " dragging" : ""}`}
-      style={view.scale > 1 ? { touchAction: "none" } : undefined}
+      style={{ touchAction: "none" }}
     >
       <img
         id="lightbox-image"

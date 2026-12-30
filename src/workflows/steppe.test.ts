@@ -65,7 +65,7 @@ test("Steppe graph wires translator, upscale and decode for each workflow", () =
   }
 });
 
-test("4x sets two upscale passes and reference edits still target the reference latent", () => {
+test("4x sets two upscale passes and reference edits still target the sampled latent", () => {
   const params32 = resolveParams(qwenTurbo, {
     prompt: "test",
     steppe_scale: 4,
@@ -76,8 +76,19 @@ test("4x sets two upscale passes and reference edits still target the reference 
   const upscaleNode = Object.values(graph).find((node) => node.class_type === "SteppeUpscaleLatent");
   expect(upscaleNode?.inputs.repeats).toBe(2);
   const translateNode = Object.values(graph).find((node) => node.class_type === "SteppeTranslateLatent");
-  expect(translateNode?.inputs.latent).toEqual(["10", 0]);
+  expect(translateNode?.inputs.latent).toEqual(["5", 0]);
   expect(Object.values(graph).some((node) => node.class_type === "LoadImage")).toBe(true);
+});
+
+test("Steppe translates the same latent the native VAE decode consumes", () => {
+  for (const preset of supported) {
+    const base = resolveParams(preset, { prompt: "test", seed: 42 });
+    const plainGraph = preset.build(base);
+    const decodeNode = Object.values(plainGraph).find((node) => node.class_type === "VAEDecode");
+    const steppeGraph = preset.build(resolveParams(preset, { prompt: "test", seed: 42, steppe_scale: 2 }));
+    const translateNode = Object.values(steppeGraph).find((node) => node.class_type === "SteppeTranslateLatent");
+    expect(translateNode?.inputs.latent).toEqual(decodeNode?.inputs.samples);
+  }
 });
 
 test("steppe_scale validation rejects bad values and unsupported workflows", () => {

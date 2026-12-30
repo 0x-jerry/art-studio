@@ -32,7 +32,7 @@ export const qwenBase: WorkflowPreset = {
     const finalNodes = params.steppeScale
       ? buildSteppeOutput({
           seed: params.seed,
-          latent: latentRef,
+          latent: ["5", 0],
           scale: params.steppeScale,
           translator: steppe.translator,
           alpha: steppe.alpha,

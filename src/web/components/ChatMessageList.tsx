@@ -18,7 +18,7 @@ import { ChatReasoning } from "./ChatReasoning";
 import { ChatToolCall, type ChatToolTone } from "./ChatToolCall";
 
 const EXAMPLES = [
-  "Generate a cozy reading nook with warm afternoon light",
+  "Surprise me with something imaginative",
   "Make a clean product photo of a ceramic coffee cup",
   "Edit the attached image into a watercolor painting",
 ];

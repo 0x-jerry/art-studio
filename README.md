@@ -1,0 +1,157 @@
+# Art Studio
+
+A local creative workspace for generating, editing, and browsing images and videos with ComfyUI, plus an AI chat page that can drive image generation through tool calling.
+
+## Features
+
+- **Gallery** — browse, filter, and inspect generation history, including image and video outputs.
+- **Chat** — talk to an OpenAI-compatible model that can generate and inspect images with `generate_image` and `read_image` tools.
+- **Composer controls** — optionally attach an aspect ratio or pin a specific workflow to a chat turn.
+- **Image and video workflows** — preset-based ComfyUI integrations for text-to-image, image editing, and text/image-to-video.
+- **Local first** — ComfyUI, SQLite history, uploads, and provider settings stay on your machine.
+
+## Requirements
+
+- [Bun](https://bun.sh/)
+- [ComfyUI](https://github.com/comfyanonymous/ComfyUI) with the models required by the workflows you use
+- An OpenAI-compatible chat provider with tool calling and image content support (for the `/chat` page)
+
+## Quick start
+
+```bash
+bun install
+
+# Configure environment (optional; defaults target a local ComfyUI install)
+cp .env.example .env
+
+# Start the app server on http://127.0.0.1:8080
+bun run start
+
+# Or run with hot reload on http://127.0.0.1:8081
+bun run dev
+```
+
+Open `http://127.0.0.1:8080`. The app starts ComfyUI automatically when a generation is submitted and stops an idle ComfyUI process after 10 minutes by default.
+
+To manage the server as a background process:
+
+```bash
+artstudio start
+artstudio stop
+```
+
+`artstudio` uses `data/artstudio-<PORT>.pid` and writes server logs to `server_run.log` and `server_run.err.log`.
+
+## Chat setup
+
+Open `/chat` and use **Model settings** to configure:
+
+- Base URL of an OpenAI-compatible provider
+- Model ID
+- Optional API key
+- Reasoning effort (`Provider default`, `Off`, `Low`, `Medium`, `High`)
+
+Settings are saved server-side in `data/chat-config.json`; the API key is never returned to the browser. Chat attachments are stored under `data/chat-uploads` by default.
+
+In the chat composer:
+
+- The **Aspect ratio** control appends `Aspect ratio: <ratio>` to the outgoing message.
+- The **Workflow** control appends `Use workflow: <id> (<name>)` so the model uses that workflow.
+- Selected controls can be cleared with `×` before sending.
+
+## Configuration
+
+Copy `.env.example` to `.env` and adjust as needed:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8080` | App API and web server port |
+| `COMFYUI_URL` | `http://127.0.0.1:8188` | Running ComfyUI server URL |
+| `COMFYUI_DIR` | `ComfyUI` | Local ComfyUI installation directory |
+| `COMFYUI_OUTPUT_DIR` | `ComfyUI/output` | Generated output directory |
+| `DATABASE_PATH` | `data/history.sqlite` | SQLite history database |
+| `CHAT_UPLOAD_DIR` | `data/chat-uploads` | Uploaded chat image directory |
+| `COMFY_IDLE_OFFLOAD_MS` | `600000` | Idle time before stopping ComfyUI |
+| `COMFY_IDLE_CHECK_MS` | `30000` | Idle check interval |
+
+`COMFYUI_OUTPU_DIR` is accepted as an alias for `COMFYUI_OUTPUT_DIR`.
+
+## Workflows
+
+Workflow presets live in `src/workflows/` and define the model, encoder, VAE, defaults, and input limits for each pipeline. Query the current list and defaults:
+
+```bash
+curl http://127.0.0.1:8080/api/workflows
+```
+
+Available families include Qwen Image 2.1 (`qwen-turbo`, `qwen-base`), Ideogram 4.6, FLUX.3 Klein, MOSS, Z-Image Turbo, and Wan2.2 5B for video. Check `GET /api/workflows` for the current IDs and capabilities.
+
+### Generate an image
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/generate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "workflow": "qwen-turbo",
+    "prompt": "a cute cat on a sofa, studio lighting",
+    "width": 512,
+    "height": 288,
+    "steps": 8,
+    "seed": 42
+  }'
+```
+
+Poll the returned generation ID with `GET /api/generations/:id` until `status` is `completed`, then download `images[0].url`.
+
+### Generate a video
+
+Use `wan22-5b`; without `input_images` it is text-to-video, and with one input image it is image-to-video.
+
+## API overview
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/health` | Server health check |
+| GET | `/api/workflows` | List workflows, tags, limits, and defaults |
+| POST | `/api/generate` | Queue a generation |
+| GET | `/api/generations` | List recent generations |
+| GET | `/api/generations/:id` | Get generation status and results |
+| DELETE | `/api/generations` | Delete generations by IDs |
+| GET | `/api/image?filename=...` | Fetch an output image (PNG or WebP) |
+| GET | `/api/video?filename=...` | Fetch an output video |
+| GET/POST | `/api/comfy/status`, `/api/comfy/start`, `/api/comfy/stop` | Manage ComfyUI |
+| GET/PUT | `/api/chat/config` | Read or save chat provider settings |
+| POST | `/api/chat/models` | Fetch provider model IDs |
+| GET | `/api/chat/conversations` | List chat conversations |
+| GET/PUT/DELETE | `/api/chat/conversations/:id` | Read, save, or delete a conversation |
+| POST | `/api/chat` | Start a background chat turn |
+| POST | `/api/chat/conversations/:id/stop` | Stop the active chat turn |
+| POST | `/api/chat/images` | Upload chat image attachments |
+
+Chat endpoints are same-origin only. See `AGENTS.md` for the full request schemas and limits.
+
+## Project structure
+
+```text
+bin/                artstudio start/stop CLI
+src/
+  chat/             Chat agent, tools, protocol, persistence, attachments
+  comfyui/          ComfyUI process management, client, progress, idle offload
+  db/               SQLite schema and queries
+  server/           HTTP routes and origin checks
+  web/              React UI, styles, chat components, gallery
+  workflows/        ComfyUI workflow presets and parameter validation
+  generations.ts    Generation submission and polling
+  images.ts         Image format and compression handling
+  env.ts            Environment configuration
+```
+
+## Development
+
+```bash
+bun test
+```
+
+- Failed generations report details in `error`, and server/ComfyUI logs are written to `server_run.log`, `server_run.err.log`, and `ComfyUI/user/comfyui.log`.
+- Add or adjust ComfyUI presets in `src/workflows/` instead of submitting raw workflow JSON.
+- To fix a missing `comfy_aimdo.storage` module, install ComfyUI requirements with its venv or launch ComfyUI with `--disable-dynamic-vram`.

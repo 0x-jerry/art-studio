@@ -67,7 +67,7 @@ export function generationIdsFromMessages(messages: UIMessage[]): string[] {
   const ids = new Set<string>();
   for (const message of messages) {
     for (const part of message.parts) {
-      if (!isGenerateImageToolPart(part)) continue;
+      if (!isGenerateImageToolPart(part) && !isReadImageToolPart(part)) continue;
       const id = toolOutputGenerationId(part);
       if (id) ids.add(id);
     }

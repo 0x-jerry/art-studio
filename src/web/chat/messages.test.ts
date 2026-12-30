@@ -8,6 +8,7 @@ import {
   toolOutputError,
   toolOutputGenerationId,
   type GenerateImageToolPart,
+  type ReadImageToolPart,
 } from "./messages";
 
 const IMAGE_ID = "123e4567-e89b-42d3-a456-426614174000.png";
@@ -42,6 +43,13 @@ test("extracts text, file parts and generation ids from messages", () => {
         toolPart(GEN_1) as UIMessage["parts"][number],
         toolPart(GEN_1, "call-2") as UIMessage["parts"][number],
         toolPart(GEN_2, "call-3") as UIMessage["parts"][number],
+        {
+          type: "tool-read_image",
+          toolCallId: "call-4",
+          state: "output-available",
+          input: { generation_id: GEN_2 },
+          output: { ok: true, generation_id: GEN_2, status: "completed" },
+        } satisfies ReadImageToolPart as UIMessage["parts"][number],
       ],
     },
   ];

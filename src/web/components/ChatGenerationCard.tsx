@@ -71,18 +71,13 @@ export function ChatGenerationCard({ generation, workflowName, onOpenImage }: Ch
       )}
 
       <div className="chat-generation-body">
-        <div className="chat-generation-info">
-          <div className="chat-generation-head">
-            <span className="workflow-badge" data-workflow={generation.workflow}>
-              {workflowName}
-            </span>
-            <span className={`status-pill status-${generation.status}`}>
-              {statusLabel(generation.status)}
-            </span>
-          </div>
-          <p className="chat-generation-prompt" title={generation.prompt}>
-            {generation.prompt}
-          </p>
+        <div className="chat-generation-head">
+          <span className="workflow-badge" data-workflow={generation.workflow}>
+            {workflowName}
+          </span>
+          <span className={`status-pill status-${generation.status}`}>
+            {statusLabel(generation.status)}
+          </span>
         </div>
 
         {isActive(generation) && <Progress generation={generation} />}
@@ -97,6 +92,7 @@ export function ChatGenerationCard({ generation, workflowName, onOpenImage }: Ch
           <span className="meta-chip">
             {params.width} × {params.height}
           </span>
+          <span className="meta-text">steps {params.steps}</span>
           <span className="meta-text">seed {generation.seed}</span>
           {params.batch_size > 1 && <span className="meta-text">batch {params.batch_size}</span>}
         </div>

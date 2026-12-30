@@ -41,7 +41,11 @@ export function ChatToolCall({
         </span>
         <span className="chat-tool-call-state">{stateLabel}</span>
       </div>
-      {summary && <p className="chat-tool-call-summary">{summary}</p>}
+      {summary && (
+        <p className="chat-tool-call-summary" title={summary}>
+          {summary}
+        </p>
+      )}
       {details && (
         <details className="chat-tool-call-details">
           <summary>Arguments</summary>

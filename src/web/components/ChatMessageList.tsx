@@ -41,10 +41,7 @@ function outputRecord(part: { state?: string; output?: unknown }): Record<string
 function generateSummary(input: unknown): string {
   if (!input || typeof input !== "object" || Array.isArray(input)) return "";
   const record = input as Record<string, unknown>;
-  const parts: string[] = [];
-  if (typeof record.workflow === "string" && record.workflow) parts.push(record.workflow);
-  if (typeof record.prompt === "string" && record.prompt) parts.push(record.prompt);
-  return parts.join(" · ");
+  return typeof record.prompt === "string" ? record.prompt : "";
 }
 
 function readSummary(input: unknown): string {
@@ -70,6 +67,18 @@ function generateImageTone(
   if (pending) return "pending";
   if (status === "queued" || status === "running") return "neutral";
   return "success";
+}
+
+function ReadImagePreview({ url, onOpen }: { url: string; onOpen: () => void }) {
+  const [broken, setBroken] = useState(false);
+  if (broken) {
+    return <p className="chat-tool-result">Image loaded</p>;
+  }
+  return (
+    <button className="chat-read-image" type="button" onClick={onOpen} title="Open generated image">
+      <img src={url} alt="Generated image" loading="lazy" onError={() => setBroken(true)} />
+    </button>
+  );
 }
 
 function AttachmentThumb({ part }: { part: ChatFilePart }) {
@@ -286,13 +295,25 @@ export function ChatMessageList({
                       </p>
                     );
                   } else if (outputCompleted) {
-                    const filename =
-                      typeof output?.filename === "string" ? output.filename : null;
-                    body = (
-                      <p className="chat-tool-result">
-                        Image loaded{filename ? `: ${filename}` : ""}
-                      </p>
-                    );
+                    const generationId = toolOutputGenerationId(part);
+                    const imageIndex =
+                      typeof output?.image_index === "number" ? output.image_index : 0;
+                    const generation = generationId
+                      ? generations.get(generationId)
+                      : undefined;
+                    const image =
+                      generation && generation !== "missing"
+                        ? generation.images[imageIndex]
+                        : undefined;
+                    body =
+                      generationId && image ? (
+                        <ReadImagePreview
+                          url={image.url}
+                          onOpen={() => onOpenImage(generationId, image.filename)}
+                        />
+                      ) : (
+                        <p className="chat-tool-result">Image loaded</p>
+                      );
                   }
                   return (
                     <ChatToolCall

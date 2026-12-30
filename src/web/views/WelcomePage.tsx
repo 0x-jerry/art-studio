@@ -1,6 +1,6 @@
-import { Icon } from "./Icon";
-import { RouteLink } from "./RouteLink";
-import { ThemeToggle } from "./ThemeToggle";
+import { Icon } from "../components/Icon";
+import { RouteLink } from "../components/RouteLink";
+import { ThemeToggle } from "../components/ThemeToggle";
 
 export function WelcomePage() {
   return (

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { Studio } from "./Studio";
-import { WelcomePage } from "./components/WelcomePage";
+import { HistoryPage } from "./views/HistoryPage";
+import { WelcomePage } from "./views/WelcomePage";
 import { useRoute } from "./router";
 
 const PAGE_TITLES = {
@@ -16,7 +16,7 @@ function App() {
     document.title = PAGE_TITLES[route];
   }, [route]);
 
-  return route === "history" ? <Studio /> : <WelcomePage />;
+  return route === "history" ? <HistoryPage /> : <WelcomePage />;
 }
 
 const root = document.getElementById("root");

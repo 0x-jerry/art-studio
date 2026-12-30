@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
-import { ConfirmDialog } from "./components/ConfirmDialog";
-import { ErrorDialog } from "./components/ErrorDialog";
-import { Hero } from "./components/Hero";
-import { HistorySection } from "./components/HistorySection";
-import { Lightbox, type LightboxItem } from "./components/Lightbox";
-import { Topbar } from "./components/Topbar";
-import { fallbackWorkflowName } from "./generation";
-import { useComfyStatus } from "./hooks/useComfyStatus";
-import { useGenerations } from "./hooks/useGenerations";
-import { useWorkflows } from "./hooks/useWorkflows";
-import type { WorkflowOption } from "./types";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { ErrorDialog } from "../components/ErrorDialog";
+import { Hero } from "../components/Hero";
+import { HistorySection } from "../components/HistorySection";
+import { Lightbox, type LightboxItem } from "../components/Lightbox";
+import { Topbar } from "../components/Topbar";
+import { fallbackWorkflowName } from "../generation";
+import { useComfyStatus } from "../hooks/useComfyStatus";
+import { useGenerations } from "../hooks/useGenerations";
+import { useWorkflows } from "../hooks/useWorkflows";
+import type { WorkflowOption } from "../types";
 
-export function Studio() {
+export function HistoryPage() {
   const workflowMap = useWorkflows();
   const [workflowFilter, setWorkflowFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("");

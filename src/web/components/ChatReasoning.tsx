@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 
 export interface ChatReasoningProps {
@@ -8,6 +8,10 @@ export interface ChatReasoningProps {
 
 export function ChatReasoning({ text, streaming }: ChatReasoningProps) {
   const [open, setOpen] = useState(streaming);
+
+  useEffect(() => {
+    if (!streaming) setOpen(false);
+  }, [streaming]);
 
   return (
     <section className={`chat-reasoning${streaming ? " is-streaming" : ""}`}>

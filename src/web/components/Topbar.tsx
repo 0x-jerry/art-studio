@@ -49,11 +49,11 @@ export function Topbar({
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <a className="brand" href="/" aria-label="Image Studio home">
+        <a className="brand" href="/" aria-label="Art Studio home">
           <span className="brand-mark" aria-hidden="true">
             <Icon name="image" size={18} />
           </span>
-          <span className="brand-name brand-name-full">Image Studio</span>
+          <span className="brand-name brand-name-full">Art Studio</span>
           <span className="brand-name brand-name-short">Studio</span>
           <span className="brand-tag">Local</span>
         </a>
@@ -97,7 +97,7 @@ export function Topbar({
                 <Icon name="power" size={17} />
                 {shuttingDown ? "Shutting down..." : "Shut down server"}
               </button>
-              <p className="menu-note">Stops Image Studio and ComfyUI. Active generations may be interrupted.</p>
+              <p className="menu-note">Stops Art Studio and ComfyUI. Active generations may be interrupted.</p>
             </div>
           </details>
         </div>

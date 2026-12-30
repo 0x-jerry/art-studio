@@ -5,12 +5,12 @@ import { env } from "../src/env";
 
 const root = resolve(import.meta.dir, "..");
 const baseUrl = `http://127.0.0.1:${env.PORT}`;
-const pidFile = join(root, "data", `artgen-${env.PORT}.pid`);
+const pidFile = join(root, "data", `artstudio-${env.PORT}.pid`);
 const startTimeoutMs = 10_000;
 const stopTimeoutMs = 30_000;
 
 function usage(): void {
-  console.error("Usage: artgen <start|stop>");
+  console.error("Usage: artstudio <start|stop>");
   process.exitCode = 1;
 }
 
@@ -51,7 +51,7 @@ function removePid(): void {
 
 async function start(): Promise<void> {
   if (await isHealthy()) {
-    console.log(`artgen is already running at ${baseUrl}`);
+    console.log(`artstudio is already running at ${baseUrl}`);
     return;
   }
 
@@ -79,19 +79,19 @@ async function start(): Promise<void> {
   while (Date.now() < deadline) {
     await Bun.sleep(250);
     if (await isHealthy()) {
-      console.log(`artgen started at ${baseUrl}`);
+      console.log(`artstudio started at ${baseUrl}`);
       return;
     }
   }
   removePid();
-  throw new Error("artgen failed to start; see server_run.log and server_run.err.log");
+  throw new Error("artstudio failed to start; see server_run.log and server_run.err.log");
 }
 
 async function stop(): Promise<void> {
   const pid = readPid();
   if (!(await isHealthy())) {
     removePid();
-    console.log("artgen is not running");
+    console.log("artstudio is not running");
     return;
   }
 
@@ -100,11 +100,11 @@ async function stop(): Promise<void> {
     response = await fetch(`${baseUrl}/api/shutdown`, { method: "POST" });
   } catch (error) {
     throw new Error(
-      `Failed to stop artgen: ${error instanceof Error ? error.message : String(error)}`,
+      `Failed to stop artstudio: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
   if (!response.ok) {
-    throw new Error(`Failed to stop artgen (${response.status})`);
+    throw new Error(`Failed to stop artstudio (${response.status})`);
   }
 
   const deadline = Date.now() + stopTimeoutMs;
@@ -113,12 +113,12 @@ async function stop(): Promise<void> {
     const exited = pid === null || !processExists(pid);
     if (down && exited) {
       removePid();
-      console.log("artgen stopped");
+      console.log("artstudio stopped");
       return;
     }
     await Bun.sleep(250);
   }
-  throw new Error("artgen did not stop in time");
+  throw new Error("artstudio did not stop in time");
 }
 
 const command = process.argv[2];

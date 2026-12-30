@@ -16,7 +16,7 @@ export type ComfyImage = {
   metadata?: Record<string, unknown>;
 };
 
-export const COMFY_CLIENT_ID = "artgen-server";
+export const COMFY_CLIENT_ID = "artstudio-server";
 const POLL_INTERVAL_MS = 1000;
 const JOB_REQUEST_TIMEOUT_MS = 30_000;
 const MAX_CONSECUTIVE_REQUEST_TIMEOUTS = 3;

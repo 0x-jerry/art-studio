@@ -18,8 +18,8 @@ Generate and inspect images through the app API at http://127.0.0.1:8080 instead
 App server (from workspace root):
 
 ```bash
-curl -sf http://127.0.0.1:8080/health >/dev/null || artgen start
-artgen stop
+curl -sf http://127.0.0.1:8080/health >/dev/null || artstudio start
+artstudio stop
 ```
 
 Or start in the background directly:

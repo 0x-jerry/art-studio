@@ -150,7 +150,7 @@ export function HistorySection({
               <span className="empty-state-icon">
                 <Icon name="refresh" size={24} />
               </span>
-              <strong>Can&apos;t reach Image Studio</strong>
+              <strong>Can&apos;t reach Art Studio</strong>
               <span>The local server is not responding. We&apos;ll keep retrying automatically.</span>
             </div>
           )}

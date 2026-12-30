@@ -14,7 +14,7 @@ export function ThemeToggle() {
     setTheme(currentTheme());
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onSystemChange = (event: MediaQueryListEvent) => {
-      if (localStorage.getItem("artgen-theme")) return;
+      if (localStorage.getItem("artstudio-theme")) return;
       const next: Theme = event.matches ? "dark" : "light";
       document.documentElement.dataset.theme = next;
       setTheme(next);
@@ -26,7 +26,7 @@ export function ThemeToggle() {
   function toggle() {
     const next: Theme = theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
-    localStorage.setItem("artgen-theme", next);
+    localStorage.setItem("artstudio-theme", next);
     setTheme(next);
   }
 

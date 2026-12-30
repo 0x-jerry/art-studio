@@ -1,9 +1,9 @@
 {
-  "name": "artgen",
+  "name": "artstudio",
   "private": true,
   "type": "module",
   "bin": {
-    "artgen": "bin/artgen.ts"
+    "artstudio": "bin/artstudio.ts"
   },
   "scripts": {
     "dev": "bun --watch src/dev.ts",

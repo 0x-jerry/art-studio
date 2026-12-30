@@ -51,7 +51,7 @@ async function readJsonObject(req: Bun.BunRequest<string>): Promise<Record<strin
 
 export const apiRoutes = {
   "/health": { GET: api(() => json({ status: "ok" })) },
-  "/api": { GET: api(() => json({ name: "artgen", status: "ok" })) },
+  "/api": { GET: api(() => json({ name: "artstudio", status: "ok" })) },
   "/api/workflows": { GET: api(() => json({ workflows: listWorkflows() })) },
 
   "/api/comfy/status": {

@@ -1,9 +1,9 @@
 ---
 name: generate-media
-description: Generate or edit images and videos through the local artgen HTTP API (http://127.0.0.1:8080). Use when asked to create, draw, generate, or animate an image/video, and start the server with the artgen CLI if it is not running.
+description: Generate or edit images and videos through the local artstudio HTTP API (http://127.0.0.1:8080). Use when asked to create, draw, generate, or animate an image/video, and start the server with the artstudio CLI if it is not running.
 ---
 
-# artgen
+# artstudio
 
 Base URL: `http://127.0.0.1:8080`.
 
@@ -12,11 +12,11 @@ Base URL: `http://127.0.0.1:8080`.
 Start the server if it is not running:
 
 ```bash
-curl -sf http://127.0.0.1:8080/health >/dev/null || artgen start
+curl -sf http://127.0.0.1:8080/health >/dev/null || artstudio start
 ```
 
-- `artgen start` starts the API server in the background and prints `artgen started at http://127.0.0.1:8080`, or `artgen is already running ...` if it is up.
-- `artgen stop` shuts down the API server and ComfyUI.
+- `artstudio start` starts the API server in the background and prints `artstudio started at http://127.0.0.1:8080`, or `artstudio is already running ...` if it is up.
+- `artstudio stop` shuts down the API server and ComfyUI.
 - `GET /health` returns `{"status":"ok"}`.
 
 ## API

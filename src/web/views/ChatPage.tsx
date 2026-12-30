@@ -4,6 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import type { UIMessage } from "ai";
 import { ALLOWED_CHAT_IMAGE_TYPES } from "../../chat/protocol";
 import { ChatComposer } from "../components/ChatComposer";
+import { ChatConfigPanel } from "../components/ChatConfigPanel";
 import { ChatMessageList } from "../components/ChatMessageList";
 import { Lightbox, type LightboxItem } from "../components/Lightbox";
 import { Topbar } from "../components/Topbar";
@@ -11,13 +12,13 @@ import { fallbackWorkflowName, isVideoFile } from "../generation";
 import { useAppChrome } from "../hooks/useAppChrome";
 import { useChatGenerations } from "../hooks/useChatGenerations";
 import { useWorkflows } from "../hooks/useWorkflows";
-import { fetchChatConfig, uploadChatImages } from "../chat/api";
+import { fetchChatConfig, saveChatConfig, uploadChatImages } from "../chat/api";
 import {
   generationIdsFromMessages,
   lastTurnHasQueuedGeneration,
 } from "../chat/messages";
 import { loadTranscript, saveTranscript, type ChatMessageMeta } from "../chat/transcript";
-import type { ChatAttachmentRef, ChatConfig } from "../types";
+import type { ChatAttachmentRef, ChatConfig, ChatConfigInput } from "../types";
 
 const CHAT_ID = "artstudio-chat";
 
@@ -57,6 +58,9 @@ export function ChatPage() {
   const [config, setConfig] = useState<ChatConfig | null>(null);
   const [configError, setConfigError] = useState<string | null>(null);
   const [configKey, setConfigKey] = useState(0);
+  const [configOpen, setConfigOpen] = useState(false);
+  const [configSaving, setConfigSaving] = useState(false);
+  const [configSaveError, setConfigSaveError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<ChatAttachmentRef[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -72,6 +76,7 @@ export function ChatPage() {
         if (cancelled) return;
         setConfig(next);
         setConfigError(null);
+        if (!next.configured) setConfigOpen(true);
       })
       .catch((caught) => {
         if (cancelled) return;
@@ -236,6 +241,23 @@ export function ChatPage() {
     resetGenerations();
   }
 
+  async function saveConfig(input: ChatConfigInput) {
+    if (configSaving) return;
+    setConfigSaving(true);
+    setConfigSaveError(null);
+    try {
+      const saved = await saveChatConfig(input);
+      setConfig(saved);
+      setConfigError(null);
+      setConfigOpen(false);
+      setSendError(null);
+    } catch (caught) {
+      setConfigSaveError(caught instanceof Error ? caught.message : "Failed to save model settings");
+    } finally {
+      setConfigSaving(false);
+    }
+  }
+
   const configDisabled = config === null || !config.configured;
 
   return (
@@ -257,14 +279,27 @@ export function ChatPage() {
                 <p className="overline">Image assistant</p>
                 <h1>Chat</h1>
               </div>
-              <button
-                className="button button-secondary button-small"
-                type="button"
-                disabled={messages.length === 0}
-                onClick={() => void newChat()}
-              >
-                New chat
-              </button>
+              <div className="chat-toolbar-actions">
+                <button
+                  className="button button-secondary button-small"
+                  type="button"
+                  aria-expanded={configOpen}
+                  onClick={() => {
+                    setConfigSaveError(null);
+                    setConfigOpen((open) => !open);
+                  }}
+                >
+                  Model settings
+                </button>
+                <button
+                  className="button button-secondary button-small"
+                  type="button"
+                  disabled={messages.length === 0}
+                  onClick={() => void newChat()}
+                >
+                  New chat
+                </button>
+              </div>
             </div>
 
             {configError && (
@@ -279,12 +314,29 @@ export function ChatPage() {
                 </button>
               </div>
             )}
-            {config && !config.configured && (
+            {config && !config.configured && !configOpen && (
               <div className="inline-alert chat-notice" role="status">
-                Chat needs an OpenAI-compatible model. Set{" "}
-                <code>{config.missing.join(", ") || "LLM_BASE_URL and LLM_MODEL"}</code> and restart the
-                server.
+                <span>Chat needs an OpenAI-compatible model.</span>
+                <button
+                  className="button button-small button-secondary"
+                  type="button"
+                  onClick={() => setConfigOpen(true)}
+                >
+                  Configure
+                </button>
               </div>
+            )}
+            {config && configOpen && (
+              <ChatConfigPanel
+                config={config}
+                saving={configSaving}
+                error={configSaveError}
+                onSave={(input) => void saveConfig(input)}
+                onClose={() => {
+                  setConfigSaveError(null);
+                  setConfigOpen(false);
+                }}
+              />
             )}
 
             <ChatMessageList

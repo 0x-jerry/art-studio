@@ -1,6 +1,6 @@
 import { convertToModelMessages, type UIMessage } from "ai";
 import { ChatAttachmentError, resolveChatImage } from "./attachments";
-import { getLlmConfig, llmConfigStatus, missingLlmEnv } from "./config";
+import { getLlmConfig, llmConfigStatus } from "./config";
 import { createGenerationLimiter, createImageTool, type ImageToolAttachment } from "./imageTool";
 import {
   MAX_TURN_ATTACHMENT_BYTES,
@@ -35,7 +35,7 @@ export async function prepareChatTurn(body: unknown): Promise<PreparedChatTurn> 
   const { messages } = parseChatRequest(body);
   const config = getLlmConfig();
   if (!config) {
-    throw new ChatHttpError(503, `Chat is not configured. Set ${missingLlmEnv().join(", ")}.`);
+    throw new ChatHttpError(503, "Chat is not configured. Open Model settings on the Chat page.");
   }
 
   const attachments = new Map<string, ImageToolAttachment>();

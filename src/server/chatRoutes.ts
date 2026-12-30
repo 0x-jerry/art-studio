@@ -1,5 +1,6 @@
 import { ChatAttachmentError, readChatImage, saveChatImages } from "../chat/attachments";
 import { MAX_ATTACHMENT_BYTES, ChatValidationError, MAX_ATTACHMENTS_PER_MESSAGE } from "../chat/protocol";
+import { ChatProviderError, listProviderModels, saveChatConfig } from "../chat/config";
 import { ChatHttpError, chatConfig, handleChatRequest } from "../chat/service";
 import { forbiddenResponse, isSameOrigin } from "./origin";
 
@@ -32,7 +33,7 @@ function chatApi(handler: Handler): Handler {
       if (error instanceof ChatValidationError) {
         return chatJson({ error: error.message }, 400);
       }
-      if (error instanceof ChatAttachmentError || error instanceof ChatHttpError) {
+      if (error instanceof ChatAttachmentError || error instanceof ChatHttpError || error instanceof ChatProviderError) {
         return chatJson({ error: error.message }, error.status);
       }
       console.error("Chat request failed:", error instanceof Error ? error.name : "unknown");
@@ -44,6 +45,20 @@ function chatApi(handler: Handler): Handler {
 export const chatRoutes = {
   "/api/chat/config": {
     GET: chatApi(() => chatJson(chatConfig())),
+    PUT: chatApi(async (req) => {
+      const body = await readJsonObject(req);
+      if (!body) return chatJson({ error: "Request body must be valid JSON" }, 400);
+      return chatJson(saveChatConfig(body));
+    }),
+  },
+
+  "/api/chat/models": {
+    POST: chatApi(async (req) => {
+      const body = await readJsonObject(req);
+      if (!body) return chatJson({ error: "Request body must be valid JSON" }, 400);
+      const models = await listProviderModels(body);
+      return chatJson({ models });
+    }),
   },
 
   "/api/chat/images": {

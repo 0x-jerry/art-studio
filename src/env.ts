@@ -32,15 +32,6 @@ export const env = {
   get CHAT_UPLOAD_DIR(): string {
     return resolve(workspaceRoot, process.env.CHAT_UPLOAD_DIR ?? "data/chat-uploads");
   },
-  get LLM_BASE_URL(): string {
-    return (process.env.LLM_BASE_URL ?? "").trim().replace(/\/+$/, "");
-  },
-  get LLM_API_KEY(): string {
-    return (process.env.LLM_API_KEY ?? "").trim();
-  },
-  get LLM_MODEL(): string {
-    return (process.env.LLM_MODEL ?? "").trim();
-  },
   get COMFY_IDLE_OFFLOAD_MS(): number {
     return positiveNumber(process.env.COMFY_IDLE_OFFLOAD_MS, 10 * 60 * 1000);
   },

@@ -1,4 +1,10 @@
-import type { ChatAttachmentRef, ChatConfig, Generation } from "../types";
+import type {
+  ChatAttachmentRef,
+  ChatConfig,
+  ChatConfigInput,
+  ChatModelListInput,
+  Generation,
+} from "../types";
 
 async function readError(response: Response, fallback: string): Promise<string> {
   const data = (await response.json().catch(() => null)) as { error?: unknown } | null;
@@ -9,6 +15,29 @@ export async function fetchChatConfig(): Promise<ChatConfig> {
   const response = await fetch("/api/chat/config", { cache: "no-store" });
   if (!response.ok) throw new Error(await readError(response, "Failed to load chat configuration"));
   return (await response.json()) as ChatConfig;
+}
+
+export async function saveChatConfig(input: ChatConfigInput): Promise<ChatConfig> {
+  const response = await fetch("/api/chat/config", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw new Error(await readError(response, "Failed to save chat configuration"));
+  return (await response.json()) as ChatConfig;
+}
+
+export async function fetchChatModels(input: ChatModelListInput): Promise<string[]> {
+  const response = await fetch("/api/chat/models", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!response.ok) throw new Error(await readError(response, "Failed to load model list"));
+  const data = (await response.json()) as { models?: unknown };
+  return Array.isArray(data.models)
+    ? data.models.filter((model): model is string => typeof model === "string")
+    : [];
 }
 
 export async function uploadChatImages(files: File[], signal?: AbortSignal): Promise<ChatAttachmentRef[]> {

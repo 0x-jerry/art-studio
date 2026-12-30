@@ -81,7 +81,19 @@ export type ChatAttachmentRef = {
 
 export type ChatConfig = {
   configured: boolean;
+  baseUrl: string | null;
   model: string | null;
+  hasApiKey: boolean;
   defaultWorkflow: string | null;
-  missing: string[];
+};
+
+export type ChatConfigInput = {
+  baseUrl: string;
+  model: string;
+  apiKey?: string | null;
+};
+
+export type ChatModelListInput = {
+  baseUrl: string;
+  apiKey?: string | null;
 };

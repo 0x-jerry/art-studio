@@ -12,7 +12,7 @@ Generate and inspect images through the app API at http://127.0.0.1:8080 instead
 - Input: `ComfyUI\input`, Output: `ComfyUI\output` (`COMFYUI_OUTPUT_DIR` overrides; `COMFYUI_OUTPU_DIR` is accepted as an alias)
 - Models: `models\` (wired via `ComfyUI\extra_model_paths.yaml`)
 - Workflow presets live in `src/workflows\`; each owns its model, encoder and VAE pairings. Never mix families.
-- Chat LLM: OpenAI-compatible Chat Completions with tool calling and image content parts for attachments. Configure `LLM_BASE_URL`, `LLM_MODEL`, and optional `LLM_API_KEY` (local providers may omit the key). Uploaded chat images live under `CHAT_UPLOAD_DIR` (default `data/chat-uploads`).
+- Chat LLM: OpenAI-compatible Chat Completions with tool calling and image content parts for attachments. Configure the base URL, model, and optional API key in the `/chat` page's Model settings; the server stores them in `data/chat-config.json` and never returns the API key to the browser. Uploaded chat images live under `CHAT_UPLOAD_DIR` (default `data/chat-uploads`).
 - Chat dependencies: `ai`, `@ai-sdk/react`, `@ai-sdk/openai-compatible`, and `zod`. The AI SDK owns the agent loop and UI message stream; changing its major version may require updating `useChat`/tool APIs.
 
 ## Start servers
@@ -45,7 +45,9 @@ Base URL: `http://127.0.0.1:8080`
 | GET | `/api/generations?limit=50&offset=0` | Recent generations |
 | GET | `/api/image?filename=&format=png|webp&quality=1-100` | Fetch an output image compressed via Bun.Image (default `webp`, quality 95; PNG maps quality to zlib level 0–9) |
 | GET | `/api/video?filename=` | Fetch an output video (supports Range requests) |
-| GET | `/api/chat/config` | Chat config: `{configured, model, defaultWorkflow, missing}` (same-origin only) |
+| GET | `/api/chat/config` | Chat config status: `{configured, baseUrl, model, hasApiKey, defaultWorkflow}` (same-origin only) |
+| PUT | `/api/chat/config` | Save chat provider settings `{baseUrl, model, apiKey?}` (`apiKey: null` clears the saved key); returns config status; 400 invalid (same-origin only) |
+| POST | `/api/chat/models` | Fetch provider model ids from `{baseUrl}/models`; body `{baseUrl, apiKey?}` (`apiKey: null` forces no key; omitted reuses the saved key only for the same base URL); returns `{models: string[]}`; 400 invalid, 502/504 upstream failure (same-origin only) |
 | POST | `/api/chat` | Stream an AI SDK UI message response (SSE `data:` frames, not custom NDJSON); body `{messages: UIMessage[]}`; 400 invalid, 503 not configured (same-origin only) |
 | POST | `/api/chat/images` | Upload 1–4 raster images (`images` multipart field; PNG/JPEG/WebP/GIF/BMP, max 20 MB each); returns `{images:[{id,url,mime,size,name}]}`; 400 invalid, 413 too large (same-origin only) |
 | GET | `/api/chat/images/:id` | Serve an uploaded chat image with `X-Content-Type-Options: nosniff`; 400 invalid id, 404 missing (same-origin only) |
@@ -169,6 +171,7 @@ Record best seed, prompt, workflow and settings with outputs. Failed generations
 
 `/chat` is an AI chat page backed by an OpenAI-compatible model. The AI SDK owns the server agent loop (`streamText`, `tool`, `stepCountIs`, `toUIMessageStream`) and the client chat UI (`useChat`, `DefaultChatTransport`). The `generate_image` tool calls `submitGeneration` directly and returns as soon as the generation is queued; the browser polls `GET /api/generations/:id` and shows progress and finished images in the conversation.
 
+- Model/provider settings are configured in the page (Model settings) and persisted server-side in `data/chat-config.json`; the API key is optional for local providers and is never sent back to the browser. The model field is a searchable dropdown backed by the provider's `/models` endpoint; the refresh button fetches the current list using the form's base URL and key, and the last fetched list is cached in `localStorage` per base URL.
 - Only image workflows are exposed to the tool (`t2i` and not `t2v`/`i2v`), so `wan22-5b` is excluded. Attached images can be passed via `input_image_ids` to `i2i` workflows with `max_input_images > 0`.
 - Limits: 40 messages, 8,000 chars per message, 40,000 total chars, 4 attachments per message, 8 unique attachments and 30 MB per turn, 4 completion steps, 4 successful generations per turn, and tool `batch_size` max 4.
 - Uploads are validated by MIME type and magic bytes; SVG/HTML are rejected. Chat endpoints are same-origin only and do not return wildcard CORS headers.

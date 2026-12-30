@@ -6,7 +6,10 @@ import { env } from "../env";
 import { isSafeFilename, isVideoFilename } from "../media";
 import { isSafeGenerationId } from "./protocol";
 
-const MAX_READ_IMAGE_BYTES = 20 * 1024 * 1024;
+const MAX_MODEL_IMAGE_EDGE = 768;
+const MODEL_IMAGE_WEBP_QUALITY = 85;
+// Generated images can be up to 4x Steppe upscales; cap decode memory while still resizing them down.
+const MAX_MODEL_SOURCE_PIXELS = 64_000_000;
 
 const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
   png: "image/png",
@@ -88,11 +91,26 @@ export async function loadGenerationImage(
   if (!(await file.exists())) {
     throw new ReadImageError("Generated image file is missing");
   }
-  if (file.size > MAX_READ_IMAGE_BYTES) {
-    throw new ReadImageError("Generated image is too large to read");
-  }
   const bytes = new Uint8Array(await file.arrayBuffer());
   return { bytes, mime, filename: image.filename };
+}
+
+export async function prepareImageForModel(
+  bytes: Uint8Array,
+  mime: string,
+): Promise<{ bytes: Uint8Array; mime: string }> {
+  try {
+    const image = new Bun.Image(bytes, { maxPixels: MAX_MODEL_SOURCE_PIXELS });
+    const { width, height } = await image.metadata();
+    if (Math.max(width, height) <= MAX_MODEL_IMAGE_EDGE) return { bytes, mime };
+    const resized = await image
+      .resize(MAX_MODEL_IMAGE_EDGE, MAX_MODEL_IMAGE_EDGE, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: MODEL_IMAGE_WEBP_QUALITY })
+      .bytes();
+    return { bytes: resized, mime: "image/webp" };
+  } catch {
+    return { bytes, mime };
+  }
 }
 
 async function defaultGetGeneration(id: string): Promise<Generation | undefined> {
@@ -177,6 +195,7 @@ export async function toReadImageModelOutput(
       return { type: "error-text", value: "Generated image is no longer available" };
     }
     const loaded = await loadImage(generation, output.image_index);
+    const prepared = await prepareImageForModel(loaded.bytes, loaded.mime);
     return {
       type: "content",
       value: [
@@ -184,7 +203,11 @@ export async function toReadImageModelOutput(
           type: "text",
           text: `Image ${output.image_index + 1} from generation ${output.generation_id} (${loaded.filename}). Inspect it to answer the user.`,
         },
-        { type: "file", data: { type: "data", data: loaded.bytes }, mediaType: loaded.mime },
+        {
+          type: "file",
+          data: { type: "data", data: prepared.bytes },
+          mediaType: prepared.mime,
+        },
       ],
     };
   } catch (error) {

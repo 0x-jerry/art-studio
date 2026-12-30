@@ -6,6 +6,7 @@ import type { Generation } from "../db/types";
 import {
   executeReadImageTool,
   loadGenerationImage,
+  prepareImageForModel,
   toReadImageModelOutput,
   type ReadImageToolContext,
 } from "./readImageTool";
@@ -172,4 +173,21 @@ test("maps completed images to multipart model output and pending results to tex
 
   const failed = await toReadImageModelOutput({ ok: false, error: "Generation not found" });
   expect(failed).toEqual({ type: "text", value: "Could not read image: Generation not found" });
+});
+
+test("downscales large images for the model and keeps smaller ones untouched", async () => {
+  const pixelPng = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/l7Z6WQAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  const large = await new Bun.Image(pixelPng).resize(2048, 1024).png().bytes();
+  const prepared = await prepareImageForModel(large, "image/png");
+  expect(prepared.mime).toBe("image/webp");
+  expect(prepared.bytes.length).toBeLessThan(large.length);
+  const metadata = await new Bun.Image(prepared.bytes).metadata();
+  expect(metadata.width).toBe(768);
+  expect(metadata.height).toBe(384);
+
+  const unchanged = await prepareImageForModel(new Uint8Array([1, 2, 3]), "image/png");
+  expect(unchanged).toEqual({ bytes: new Uint8Array([1, 2, 3]), mime: "image/png" });
 });

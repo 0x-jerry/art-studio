@@ -103,6 +103,14 @@ export function resolveParams(
       : (requestedDenoise ?? defaults.denoise ?? 0.75)
     : undefined;
 
+  const steppeScaleInput = readInteger(input.steppe_scale, "steppe_scale", 1, 4);
+  if (steppeScaleInput !== undefined && steppeScaleInput !== 1 && steppeScaleInput !== 2 && steppeScaleInput !== 4) {
+    throw new ValidationError("steppe_scale must be 1, 2 or 4");
+  }
+  if (steppeScaleInput !== undefined && steppeScaleInput > 1 && !preset.steppe) {
+    throw new ValidationError(`Workflow ${preset.id} does not support steppe_scale`);
+  }
+
   const seed = readInteger(input.seed, "seed", 0, Number.MAX_SAFE_INTEGER) ?? randomSeed();
   const batchSize = readInteger(input.batch_size, "batch_size", 1, 8) ?? 1;
   if (batchSize > 1 && seed > Number.MAX_SAFE_INTEGER - (batchSize - 1)) {
@@ -124,5 +132,6 @@ export function resolveParams(
     ...(fps !== undefined ? { fps } : {}),
     ...(inputImages !== undefined ? { inputImages } : {}),
     ...(denoise !== undefined ? { denoise } : {}),
+    ...(steppeScaleInput === 2 || steppeScaleInput === 4 ? { steppeScale: steppeScaleInput } : {}),
   };
 }

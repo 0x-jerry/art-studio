@@ -77,8 +77,9 @@ Workflow ids: `qwen-turbo`, `qwen-base`, `ideogram-4.6`, `flux3-klein`, `moss-tu
 - `fps`: video frame rate, 1–120 (`wan22-5b`)
 - `input_images`: array of ComfyUI input filenames or `data:image/...;base64,...` URLs (uploaded automatically, max 20 MB each); `input_image` accepted as a single-item shortcut
 - `denoise`: 0.01–1, used only when `input_images` is set; ignored for reference-edit workflows (`qwen-turbo`, `qwen-base`, `flux3-klein`, `ideogram-4.6`), which always sample at full denoise
+- `steppe_scale`: `1` (default, off), `2` or `4`; opt-in Steppe latent upscale on workflows that list `steppe_scales` (all image workflows; not `wan22-5b`). Output dimensions multiply by the scale. First use downloads the Steppe models and 4× is memory-heavy.
 
-Omitted fields fall back to the workflow defaults. Available fields and per-workflow limits are returned by `GET /api/workflows`.
+Omitted fields fall back to the workflow defaults. Available fields and per-workflow limits, including `steppe_scales` (`[]` when unsupported), are returned by `GET /api/workflows`.
 
 ### Poll and preview
 

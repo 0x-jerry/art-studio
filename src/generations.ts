@@ -88,6 +88,7 @@ function toStoredParams(params: GenerateParams): GenerationParams {
     ...(params.resolution !== undefined ? { resolution: params.resolution } : {}),
     ...(params.length !== undefined ? { length: params.length } : {}),
     ...(params.fps !== undefined ? { fps: params.fps } : {}),
+    ...(params.steppeScale !== undefined ? { steppe_scale: params.steppeScale } : {}),
     ...(params.inputImages !== undefined ? { input_images: params.inputImages } : {}),
     ...(params.denoise !== undefined ? { denoise: params.denoise } : {}),
   };

@@ -24,6 +24,7 @@ export function listWorkflows() {
       max_input_images: preset.maxInputImages,
       supports_denoise: preset.supportsDenoise !== false,
       i2i_output_size: preset.i2iOutputSize ?? "requested",
+      steppe_scales: preset.steppe ? [2, 4] : [],
       defaults: {
         width: defaults.width,
         height: defaults.height,

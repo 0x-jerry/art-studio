@@ -53,3 +53,21 @@ test.each(presets.map((preset) => [preset.id, preset] as const))(
     expect(seedInputs).toEqual([100]);
   },
 );
+
+test("steppe graphs reuse the item seed and keep batch sizes at one", () => {
+  for (const preset of presets.filter((item) => item.steppe)) {
+    const params = resolveParams(
+      preset,
+      normalizeInput({ prompt: "test", seed: 100, batch_size: 3, steppe_scale: 2 }),
+    );
+    const graph = preset.build(params);
+    const seedInputs: number[] = [];
+    for (const node of Object.values(graph)) {
+      if ("batch_size" in node.inputs) expect(node.inputs.batch_size).toBe(1);
+      if ("amount" in node.inputs) expect(node.inputs.amount).toBe(1);
+      if (typeof node.inputs.seed === "number") seedInputs.push(node.inputs.seed);
+      if (typeof node.inputs.noise_seed === "number") seedInputs.push(node.inputs.noise_seed);
+    }
+    expect(seedInputs).toEqual([100, 100, 100]);
+  }
+});

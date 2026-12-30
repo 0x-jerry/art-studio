@@ -1,13 +1,20 @@
+import { buildSteppeOutput } from "./steppe";
 import type { WorkflowPreset } from "./types";
+
+const steppe = {
+  translator: "steppe_qwen_image_2_1_to_ayvae_2d_100M_1step.safetensors",
+  alpha: true,
+};
 
 export const qwenBase: WorkflowPreset = {
   id: "qwen-base",
   name: "Qwen Image 2.1 Base",
-  description: "Higher-detail Qwen generation for dense scenes and polished typography. RGBA VAE: for a transparent PNG, prompt 'This is an RGBA image with transparency. <scene>. The image has alpha channel and the background is transparent.' with cfg 1, empty negative_prompt, and no backdrop/shadow/frame mention. Default run: ~85s warm / ~100s cold on RTX 3060. Reference edits ignore denoise and width/height; output follows the first reference image, sized by resolution (0 keeps native size).",
+  description: "Higher-detail Qwen generation for dense scenes and polished typography. RGBA VAE: for a transparent PNG, prompt 'This is an RGBA image with transparency. <scene>. The image has alpha channel and the background is transparent.' with cfg 1, empty negative_prompt, and no backdrop/shadow/frame mention. Default run: ~85s warm / ~100s cold on RTX 3060. Reference edits ignore denoise and width/height; output follows the first reference image, sized by resolution (0 keeps native size). Optional Steppe 2×/4× upscaling via steppe_scale; first run downloads models and 4× is memory-heavy.",
   tags: ["t2i", "i2i"],
   maxInputImages: 16,
   supportsDenoise: false,
   i2iOutputSize: "reference",
+  steppe,
   defaults: {
     width: 1024,
     height: 1024,
@@ -21,6 +28,26 @@ export const qwenBase: WorkflowPreset = {
   build(params) {
     const inputImages = params.inputImages ?? [];
     const hasInputImages = inputImages.length > 0;
+    const latentRef: [string, number] = hasInputImages ? ["10", 0] : ["4", 0];
+    const finalNodes = params.steppeScale
+      ? buildSteppeOutput({
+          seed: params.seed,
+          latent: latentRef,
+          scale: params.steppeScale,
+          translator: steppe.translator,
+          alpha: steppe.alpha,
+          filenamePrefix: params.filenamePrefix,
+        })
+      : {
+          "7": {
+            class_type: "VAEDecode",
+            inputs: { samples: ["5", 0], vae: ["6", 0] },
+          },
+          "8": {
+            class_type: "SaveImage",
+            inputs: { filename_prefix: params.filenamePrefix, images: ["7", 0] },
+          },
+        };
     return {
       "1": {
         class_type: "UnetLoaderGGUFDynamicVRAM",
@@ -80,21 +107,14 @@ export const qwenBase: WorkflowPreset = {
           model: ["1", 0],
           positive: ["3", 0],
           negative: ["3", 1],
-          latent_image: hasInputImages ? ["10", 0] : ["4", 0],
+          latent_image: latentRef,
         },
       },
       "6": {
         class_type: "VAELoader",
         inputs: { vae_name: "qwen_image_2.1_vae_bf16.safetensors" },
       },
-      "7": {
-        class_type: "VAEDecode",
-        inputs: { samples: ["5", 0], vae: ["6", 0] },
-      },
-      "8": {
-        class_type: "SaveImage",
-        inputs: { filename_prefix: params.filenamePrefix, images: ["7", 0] },
-      },
+      ...finalNodes,
     };
   },
 };

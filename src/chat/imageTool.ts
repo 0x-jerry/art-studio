@@ -90,11 +90,12 @@ export const imageToolInputSchema = z.object({
     .refine((value) => value === 0 || value % 32 === 0, "resolution must be 0 or a multiple of 32")
     .optional(),
   denoise: z.number().min(0.01).max(1).optional(),
+  steppe_scale: z.union([z.literal(1), z.literal(2), z.literal(4)]).optional(),
   input_image_ids: z.array(z.string()).max(4).optional(),
 });
 
 export const IMAGE_TOOL_DESCRIPTION =
-  "Generate an image or reference-based image edit, waiting until the generation finishes. Returns the final generation id and status. Use workflow ids from the available workflows in the conversation. Pass input_image_ids only with attachment ids listed in the conversation; those images are sent as input_images. Use an i2i workflow when supplying input_image_ids. denoise is ignored by reference-edit workflows.";
+  "Generate an image or reference-based image edit, waiting until the generation finishes. Returns the final generation id and status. Use workflow ids from the available workflows in the conversation. Pass input_image_ids only with attachment ids listed in the conversation; those images are sent as input_images. Use an i2i workflow when supplying input_image_ids. denoise is ignored by reference-edit workflows. Set steppe_scale to 2 or 4 to upscale the result with Steppe on workflows that list steppe_scales; 1 or omitted is off.";
 
 type ToolInput = z.infer<typeof imageToolInputSchema>;
 
@@ -119,6 +120,7 @@ function summarizeParams(params: Generation["params"]): Record<string, unknown> 
     ...(params.cfg !== undefined ? { cfg: params.cfg } : {}),
     ...(params.resolution !== undefined ? { resolution: params.resolution } : {}),
     ...(params.denoise !== undefined ? { denoise: params.denoise } : {}),
+    ...(params.steppe_scale !== undefined ? { steppe_scale: params.steppe_scale } : {}),
   };
 }
 
@@ -194,6 +196,10 @@ export async function executeImageTool(
     inputImages = inputIds.map((id) => context.attachments.get(id)!.dataUrl);
   }
 
+  if (args.steppe_scale !== undefined && args.steppe_scale > 1 && workflow.steppe_scales.length === 0) {
+    return { ok: false, error: `Workflow ${workflow.id} does not support steppe_scale` };
+  }
+
   if (!context.limiter.tryReserve()) {
     return { ok: false, error: "Generation limit reached for this turn" };
   }
@@ -209,6 +215,7 @@ export async function executeImageTool(
     ...(args.batch_size !== undefined ? { batch_size: args.batch_size } : {}),
     ...(args.cfg !== undefined ? { cfg: args.cfg } : {}),
     ...(args.resolution !== undefined ? { resolution: args.resolution } : {}),
+    ...(args.steppe_scale !== undefined ? { steppe_scale: args.steppe_scale } : {}),
     ...(inputImages
       ? {
           input_images: inputImages,

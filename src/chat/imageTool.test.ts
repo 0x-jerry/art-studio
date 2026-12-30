@@ -33,6 +33,7 @@ function makeGeneration(
       filename_prefix: input.filename_prefix ?? "chat",
       ...(input.cfg !== undefined ? { cfg: input.cfg } : {}),
       ...(input.resolution !== undefined ? { resolution: input.resolution } : {}),
+      ...(input.steppe_scale !== undefined ? { steppe_scale: input.steppe_scale } : {}),
       ...(input.input_images ? { input_images: [].concat(input.input_images) } : {}),
       ...(input.denoise !== undefined ? { denoise: input.denoise } : {}),
     },
@@ -170,6 +171,20 @@ test("reserves generation slots synchronously and releases failures", async () =
   expect((await executeImageTool({ prompt: "second" }, ctx, submit)).ok).toBe(true);
   expect((await executeImageTool({ prompt: "third" }, ctx, submit)).ok).toBe(false);
   expect(calls).toBe(2);
+});
+
+test("forwards steppe_scale on supported workflows and rejects unsupported ones", async () => {
+  const calls: GenerateInput[] = [];
+  const submit = async (input: GenerateInput) => {
+    calls.push(input);
+    return makeGeneration(input);
+  };
+  const ok = await executeImageTool({ prompt: "x", workflow: "qwen-turbo", steppe_scale: 2 }, context(), submit);
+  expect(ok).toMatchObject({ ok: true, params: { steppe_scale: 2 } });
+  expect(calls[0].steppe_scale).toBe(2);
+  const rejected = await executeImageTool({ prompt: "x", workflow: "wan22-5b", steppe_scale: 2 }, context(), submit);
+  expect(rejected).toEqual({ ok: false, error: "Unknown image workflow: wan22-5b" });
+  expect(calls).toHaveLength(1);
 });
 
 test("waits for queued and running generations to complete", async () => {

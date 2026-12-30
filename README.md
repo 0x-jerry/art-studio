@@ -86,6 +86,8 @@ curl http://127.0.0.1:8080/api/workflows
 
 Available families include Qwen Image 2.1 (`qwen-turbo`, `qwen-base`), Ideogram 4.6, FLUX.3 Klein, MOSS, Z-Image Turbo, and Wan2.2 5B for video. Check `GET /api/workflows` for the current IDs and capabilities.
 
+Image workflows expose `steppe_scales: [2, 4]` and accept `steppe_scale` (`1` off, `2` or `4`) for an opt-in Steppe latent upscale; the result dimensions multiply by the scale. `wan22-5b` does not support Steppe. The `ComfyUI-Steppe` custom node must be installed in ComfyUI (restart required); its model files are downloaded from Hugging Face on first use, and 4× is memory-heavy.
+
 ### Generate an image
 
 ```bash
@@ -97,7 +99,8 @@ curl -X POST http://127.0.0.1:8080/api/generate \
     "width": 512,
     "height": 288,
     "steps": 8,
-    "seed": 42
+    "seed": 42,
+    "steppe_scale": 1
   }'
 ```
 

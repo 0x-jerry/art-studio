@@ -336,6 +336,12 @@ export function Lightbox({ items, index, onClose, onIndexChange }: LightboxProps
                     <span className="stat-value">{params.denoise}</span>
                   </div>
                 )}
+                {params.steppe_scale !== undefined && (
+                  <div className="stat">
+                    <span className="stat-label">Steppe</span>
+                    <span className="stat-value">{params.steppe_scale}×</span>
+                  </div>
+                )}
                 {params.batch_size > 1 && (
                   <div className="stat">
                     <span className="stat-label">Batch</span>

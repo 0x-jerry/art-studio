@@ -1,11 +1,18 @@
+import { buildSteppeOutput } from "./steppe";
 import type { WorkflowPreset } from "./types";
+
+const steppe = {
+  translator: "steppe_flux_2_to_ayvae_2d_100M_1step.safetensors",
+  alpha: false,
+};
 
 export const mossTurbo: WorkflowPreset = {
   id: "moss-turbo",
   name: "MOSS Image SFT Turbo",
-  description: "Dense panoramic world-building with real negative-prompt support. Default run: ~25s warm / ~55s cold on RTX 3060.",
+  description: "Dense panoramic world-building with real negative-prompt support. Default run: ~25s warm / ~55s cold on RTX 3060. Optional Steppe 2×/4× upscaling via steppe_scale; first run downloads models and 4× is memory-heavy.",
   tags: ["t2i", "i2i"],
   maxInputImages: 1,
+  steppe,
   defaults: {
     width: 1344,
     height: 768,
@@ -17,6 +24,25 @@ export const mossTurbo: WorkflowPreset = {
   },
   build(params) {
     const inputImage = params.inputImages?.[0];
+    const finalNodes = params.steppeScale
+      ? buildSteppeOutput({
+          seed: params.seed,
+          latent: ["5", 0],
+          scale: params.steppeScale,
+          translator: steppe.translator,
+          alpha: steppe.alpha,
+          filenamePrefix: params.filenamePrefix,
+        })
+      : {
+          "7": {
+            class_type: "VAEDecode",
+            inputs: { samples: ["5", 0], vae: ["6", 0] },
+          },
+          "8": {
+            class_type: "SaveImage",
+            inputs: { filename_prefix: params.filenamePrefix, images: ["7", 0] },
+          },
+        };
     return {
       "1": {
         class_type: "UnetLoaderGGUFDynamicVRAM",
@@ -84,14 +110,7 @@ export const mossTurbo: WorkflowPreset = {
         class_type: "VAELoader",
         inputs: { vae_name: "flux2-vae.safetensors" },
       },
-      "7": {
-        class_type: "VAEDecode",
-        inputs: { samples: ["5", 0], vae: ["6", 0] },
-      },
-      "8": {
-        class_type: "SaveImage",
-        inputs: { filename_prefix: params.filenamePrefix, images: ["7", 0] },
-      },
+      ...finalNodes,
     };
   },
 };

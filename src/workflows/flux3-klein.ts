@@ -1,13 +1,20 @@
 import type { ComfyNode } from "../comfyui/client";
+import { buildSteppeOutput } from "./steppe";
 import type { WorkflowPreset } from "./types";
+
+const steppe = {
+  translator: "steppe_flux_2_to_ayvae_2d_100M_1step.safetensors",
+  alpha: false,
+};
 
 export const flux3Klein: WorkflowPreset = {
   id: "flux3-klein",
   name: "FLUX.3 Klein",
-  description: "Fast painterly fantasy and concept-art drafts. Default run: ~7s warm / ~28s cold on RTX 3060. Reference edits ignore denoise and use the requested width/height.",
+  description: "Fast painterly fantasy and concept-art drafts. Default run: ~7s warm / ~28s cold on RTX 3060. Reference edits ignore denoise and use the requested width/height. Optional Steppe 2×/4× upscaling via steppe_scale; first run downloads models and 4× is memory-heavy.",
   tags: ["t2i", "i2i"],
   maxInputImages: 4,
   supportsDenoise: false,
+  steppe,
   defaults: {
     width: 1344,
     height: 768,
@@ -42,6 +49,25 @@ export const flux3Klein: WorkflowPreset = {
       };
       conditioning = [`ref${n}`, 0];
     }
+    const finalNodes = params.steppeScale
+      ? buildSteppeOutput({
+          seed: params.seed,
+          latent: ["9", 0],
+          scale: params.steppeScale,
+          translator: steppe.translator,
+          alpha: steppe.alpha,
+          filenamePrefix: params.filenamePrefix,
+        })
+      : {
+          "11": {
+            class_type: "VAEDecode",
+            inputs: { samples: ["9", 0], vae: ["10", 0] },
+          },
+          "12": {
+            class_type: "SaveImage",
+            inputs: { filename_prefix: params.filenamePrefix, images: ["11", 0] },
+          },
+        };
 
     return {
       "1": {
@@ -91,14 +117,7 @@ export const flux3Klein: WorkflowPreset = {
         class_type: "VAELoader",
         inputs: { vae_name: "flux2-vae.safetensors" },
       },
-      "11": {
-        class_type: "VAEDecode",
-        inputs: { samples: ["9", 0], vae: ["10", 0] },
-      },
-      "12": {
-        class_type: "SaveImage",
-        inputs: { filename_prefix: params.filenamePrefix, images: ["11", 0] },
-      },
+      ...finalNodes,
     };
   },
 };

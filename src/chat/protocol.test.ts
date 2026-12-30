@@ -31,7 +31,7 @@ test("accepts valid user and assistant UIMessage histories", () => {
             type: "tool-generate_image",
             toolCallId: "call-1",
             state: "output-available",
-            input: { prompt: "make it blue", workflow: "qwen-turbo", unknown: "drop" },
+            input: { prompt: "make it blue", workflow: "qwen-turbo", steppe_scale: 2, unknown: "drop" },
             output: { ok: true, generation_id: GENERATION_ID, status: "queued" },
           },
         ],
@@ -41,7 +41,7 @@ test("accepts valid user and assistant UIMessage histories", () => {
   });
   expect(parsed.messages).toHaveLength(3);
   const toolPart = parsed.messages[1].parts[1] as { input: Record<string, unknown> };
-  expect(toolPart.input).toEqual({ prompt: "make it blue", workflow: "qwen-turbo" });
+  expect(toolPart.input).toEqual({ prompt: "make it blue", workflow: "qwen-turbo", steppe_scale: 2 });
   expect(attachmentIdFromUrl(`/api/chat/images/${IMAGE_ID}`)).toBe(IMAGE_ID);
   expect(isSafeAttachmentId(IMAGE_ID)).toBe(true);
 });

@@ -93,6 +93,7 @@ function sanitizeToolInput(raw: unknown): Record<string, unknown> {
     "cfg",
     "resolution",
     "denoise",
+    "steppe_scale",
   ];
   for (const key of numericFields) {
     const value = raw[key];

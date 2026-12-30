@@ -8,6 +8,7 @@ export type Workflow = {
   description: string;
   tags: string[];
   max_input_images: number;
+  steppe_scales: number[];
   defaults: {
     width: number;
     height: number;
@@ -43,6 +44,7 @@ export type Generation = {
     resolution?: number;
     length?: number;
     fps?: number;
+    steppe_scale?: number;
     input_images?: string[];
     denoise?: number;
   };

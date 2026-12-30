@@ -12,6 +12,7 @@ export interface GenerateInput {
   resolution?: number;
   length?: number;
   fps?: number;
+  steppe_scale?: number;
   input_images?: string | string[];
   denoise?: number;
 }

@@ -1,11 +1,18 @@
+import { buildSteppeOutput } from "./steppe";
 import type { WorkflowPreset } from "./types";
+
+const steppe = {
+  translator: "steppe_flux_1_to_ayvae_2d_100M_1step.safetensors",
+  alpha: false,
+};
 
 export const zImageTurbo: WorkflowPreset = {
   id: "z-image-turbo",
   name: "Z-Image Turbo",
-  description: "Quick anime and illustration drafts. Default run: ~17s warm / ~70s cold on RTX 3060. Image edits use denoise and the requested width/height.",
+  description: "Quick anime and illustration drafts. Default run: ~17s warm / ~70s cold on RTX 3060. Image edits use denoise and the requested width/height. Optional Steppe 2×/4× upscaling via steppe_scale; first run downloads models and 4× is memory-heavy.",
   tags: ["t2i", "i2i"],
   maxInputImages: 1,
+  steppe,
   defaults: {
     width: 960,
     height: 544,
@@ -17,6 +24,25 @@ export const zImageTurbo: WorkflowPreset = {
   },
   build(params) {
     const inputImage = params.inputImages?.[0];
+    const finalNodes = params.steppeScale
+      ? buildSteppeOutput({
+          seed: params.seed,
+          latent: ["7", 0],
+          scale: params.steppeScale,
+          translator: steppe.translator,
+          alpha: steppe.alpha,
+          filenamePrefix: params.filenamePrefix,
+        })
+      : {
+          "9": {
+            class_type: "VAEDecode",
+            inputs: { samples: ["7", 0], vae: ["8", 0] },
+          },
+          "10": {
+            class_type: "SaveImage",
+            inputs: { filename_prefix: params.filenamePrefix, images: ["9", 0] },
+          },
+        };
     return {
       "1": {
         class_type: "UnetLoaderGGUF",
@@ -88,14 +114,7 @@ export const zImageTurbo: WorkflowPreset = {
         class_type: "VAELoader",
         inputs: { vae_name: "flux-vae.safetensors" },
       },
-      "9": {
-        class_type: "VAEDecode",
-        inputs: { samples: ["7", 0], vae: ["8", 0] },
-      },
-      "10": {
-        class_type: "SaveImage",
-        inputs: { filename_prefix: params.filenamePrefix, images: ["9", 0] },
-      },
+      ...finalNodes,
     };
   },
 };

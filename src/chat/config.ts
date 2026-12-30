@@ -217,6 +217,7 @@ export function createChatModel(config: LlmConfig) {
   const provider = createOpenAICompatible({
     name: "artstudio-chat",
     baseURL: config.baseUrl,
+    supportsMultiPartToolContent: true,
     ...(config.apiKey ? { apiKey: config.apiKey } : {}),
   });
   return provider(config.model);

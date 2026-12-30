@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
 import type { ChatConversation } from "./conversations";
 import { createImageTool, createGenerationLimiter } from "./imageTool";
+import { createReadImageTool } from "./readImageTool";
 import { createChatTurnManager, ChatTurnBusyError } from "./turns";
 import type { PreparedChatTurn } from "./agent";
 import type { Generation } from "../db/types";
@@ -45,6 +46,12 @@ function prepared(): PreparedChatTurn {
       { attachments: new Map(), limiter: createGenerationLimiter(4) },
       async (input) => fakeGeneration(input),
     ),
+    read_image: createReadImageTool({
+      getGeneration: () => undefined,
+      loadImage: async () => {
+        throw new Error("unused");
+      },
+    }),
   };
   return {
     config: { baseUrl: "http://127.0.0.1:11434/v1", model: "test-model" },

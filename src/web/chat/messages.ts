@@ -17,6 +17,10 @@ export type GenerateImageToolPart = {
   errorText?: string;
 };
 
+export type ReadImageToolPart = Omit<GenerateImageToolPart, "type"> & {
+  type: "tool-read_image";
+};
+
 export function isSafeAttachmentUrl(url: string): boolean {
   return attachmentIdFromUrl(url) !== null;
 }
@@ -36,7 +40,11 @@ export function isGenerateImageToolPart(part: UIMessage["parts"][number]): part 
   return part.type === "tool-generate_image";
 }
 
-export function toolOutputGenerationId(part: GenerateImageToolPart): string | null {
+export function isReadImageToolPart(part: UIMessage["parts"][number]): part is UIMessage["parts"][number] & ReadImageToolPart {
+  return part.type === "tool-read_image";
+}
+
+export function toolOutputGenerationId(part: GenerateImageToolPart | ReadImageToolPart): string | null {
   if (part.state !== "output-available") return null;
   const output = part.output;
   if (!output || typeof output !== "object" || Array.isArray(output)) return null;
@@ -45,7 +53,7 @@ export function toolOutputGenerationId(part: GenerateImageToolPart): string | nu
   return isSafeGenerationId(record.generation_id) ? record.generation_id : null;
 }
 
-export function toolOutputError(part: GenerateImageToolPart): string | null {
+export function toolOutputError(part: GenerateImageToolPart | ReadImageToolPart): string | null {
   if (part.state === "output-error") return part.errorText ?? "Tool failed";
   if (part.state !== "output-available") return null;
   const output = part.output;

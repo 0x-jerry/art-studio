@@ -76,6 +76,7 @@ function sanitizeToolInput(raw: unknown): Record<string, unknown> {
   readText("prompt", 10_000);
   readText("workflow", 100);
   readText("negative_prompt", 4_000);
+  readText("generation_id", 100);
   const numericFields = [
     "width",
     "height",
@@ -93,6 +94,17 @@ function sanitizeToolInput(raw: unknown): Record<string, unknown> {
       throw new ChatValidationError(`tool input ${key} must be a finite number`);
     }
     result[key] = value;
+  }
+  if (raw.image_index !== undefined) {
+    if (
+      typeof raw.image_index !== "number" ||
+      !Number.isInteger(raw.image_index) ||
+      raw.image_index < 0 ||
+      raw.image_index > 100
+    ) {
+      throw new ChatValidationError("tool input image_index must be an integer from 0 to 100");
+    }
+    result.image_index = raw.image_index;
   }
   if (raw.input_image_ids !== undefined) {
     if (
@@ -121,6 +133,11 @@ function sanitizeToolOutput(raw: unknown): Record<string, unknown> {
       ...(typeof raw.status === "string" ? { status: raw.status.slice(0, 40) } : {}),
       ...(typeof raw.workflow === "string" ? { workflow: raw.workflow.slice(0, 100) } : {}),
       ...(typeof raw.seed === "number" && Number.isFinite(raw.seed) ? { seed: raw.seed } : {}),
+      ...(typeof raw.image_index === "number" && Number.isInteger(raw.image_index)
+        ? { image_index: raw.image_index }
+        : {}),
+      ...(typeof raw.filename === "string" ? { filename: raw.filename.slice(0, 200) } : {}),
+      ...(typeof raw.mime === "string" ? { mime: raw.mime.slice(0, 100) } : {}),
       ...(typeof raw.message === "string" ? { message: raw.message.slice(0, 500) } : {}),
     };
   }
@@ -185,7 +202,8 @@ function sanitizePart(
     return { part: { type: "step-start" }, textChars: 0, fileId: null };
   }
 
-  if (raw.type === "tool-generate_image") {
+  if (raw.type === "tool-generate_image" || raw.type === "tool-read_image") {
+    const toolType = raw.type;
     if (role !== "assistant") {
       throw new ChatValidationError(`${field}: tool parts are only allowed on assistant messages`);
     }
@@ -202,7 +220,7 @@ function sanitizePart(
     if (raw.state === "input-streaming") {
       return {
         part: {
-          type: "tool-generate_image",
+          type: toolType,
           toolCallId,
           state: "input-streaming",
           input,
@@ -215,7 +233,7 @@ function sanitizePart(
       const errorText = readString(raw.errorText, `${field}.errorText`, 2000);
       return {
         part: {
-          type: "tool-generate_image",
+          type: toolType,
           toolCallId,
           state: "output-error",
           input,
@@ -228,7 +246,7 @@ function sanitizePart(
     if (raw.state === "input-available") {
       return {
         part: {
-          type: "tool-generate_image",
+          type: toolType,
           toolCallId,
           state: "input-available",
           input,
@@ -239,7 +257,7 @@ function sanitizePart(
     }
     return {
       part: {
-        type: "tool-generate_image",
+        type: toolType,
         toolCallId,
         state: "output-available",
         input,

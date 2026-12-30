@@ -32,6 +32,11 @@ function sanitizeToolOutput(raw: unknown): Record<string, unknown> | null {
       ...(typeof raw.status === "string" ? { status: raw.status.slice(0, 40) } : {}),
       ...(typeof raw.workflow === "string" ? { workflow: raw.workflow.slice(0, 100) } : {}),
       ...(typeof raw.seed === "number" && Number.isFinite(raw.seed) ? { seed: raw.seed } : {}),
+      ...(typeof raw.image_index === "number" && Number.isInteger(raw.image_index)
+        ? { image_index: raw.image_index }
+        : {}),
+      ...(typeof raw.filename === "string" ? { filename: raw.filename.slice(0, 200) } : {}),
+      ...(typeof raw.mime === "string" ? { mime: raw.mime.slice(0, 100) } : {}),
       ...(typeof raw.message === "string" ? { message: raw.message.slice(0, 500) } : {}),
     };
   }
@@ -63,12 +68,13 @@ function sanitizePart(raw: unknown, role: "user" | "assistant"): UIMessage["part
   if (raw.type === "step-start") {
     return role === "assistant" ? { type: "step-start" } : null;
   }
-  if (raw.type === "tool-generate_image") {
+  if (raw.type === "tool-generate_image" || raw.type === "tool-read_image") {
+    const toolType = raw.type;
     if (role !== "assistant") return null;
     if (typeof raw.toolCallId !== "string" || raw.toolCallId.length === 0) return null;
     if (raw.state === "input-streaming") {
       return {
-        type: "tool-generate_image",
+        type: toolType,
         toolCallId: raw.toolCallId,
         state: "input-streaming",
         input: isRecord(raw.input) ? raw.input : {},
@@ -77,7 +83,7 @@ function sanitizePart(raw: unknown, role: "user" | "assistant"): UIMessage["part
     if (raw.state === "output-error") {
       if (typeof raw.errorText !== "string") return null;
       return {
-        type: "tool-generate_image",
+        type: toolType,
         toolCallId: raw.toolCallId,
         state: "output-error",
         input: isRecord(raw.input) ? raw.input : {},
@@ -88,7 +94,7 @@ function sanitizePart(raw: unknown, role: "user" | "assistant"): UIMessage["part
     const input = isRecord(raw.input) ? raw.input : {};
     if (raw.state === "input-available") {
       return {
-        type: "tool-generate_image",
+        type: toolType,
         toolCallId: raw.toolCallId,
         state: "input-available",
         input,
@@ -97,7 +103,7 @@ function sanitizePart(raw: unknown, role: "user" | "assistant"): UIMessage["part
     const output = sanitizeToolOutput(raw.output);
     if (!output) return null;
     return {
-      type: "tool-generate_image",
+      type: toolType,
       toolCallId: raw.toolCallId,
       state: "output-available",
       input,

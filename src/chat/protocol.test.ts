@@ -46,6 +46,51 @@ test("accepts valid user and assistant UIMessage histories", () => {
   expect(isSafeAttachmentId(IMAGE_ID)).toBe(true);
 });
 
+test("preserves read_image tool parts and their summary output", () => {
+  const parsed = parseChatRequest({
+    messages: [
+      userMessage([{ type: "text", text: "make it" }], "u1"),
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-read_image",
+            toolCallId: "call-2",
+            state: "output-available",
+            input: { generation_id: GENERATION_ID, image_index: 0 },
+            output: {
+              ok: true,
+              generation_id: GENERATION_ID,
+              image_index: 0,
+              filename: "result.png",
+              mime: "image/png",
+              message: "Image loaded for inspection.",
+              data: "drop-me",
+            },
+          },
+        ],
+      },
+      userMessage([{ type: "text", text: "what is in it?" }], "u2"),
+    ],
+  });
+  const part = parsed.messages[1].parts[0] as {
+    type: string;
+    input: Record<string, unknown>;
+    output: Record<string, unknown>;
+  };
+  expect(part.type).toBe("tool-read_image");
+  expect(part.input).toEqual({ generation_id: GENERATION_ID, image_index: 0 });
+  expect(part.output).toEqual({
+    ok: true,
+    generation_id: GENERATION_ID,
+    image_index: 0,
+    filename: "result.png",
+    mime: "image/png",
+    message: "Image loaded for inspection.",
+  });
+});
+
 test("accepts an in-progress tool part in a stopped assistant message", () => {
   const parsed = parseChatRequest({
     messages: [

@@ -6,6 +6,7 @@ import type { GenerationState } from "../hooks/useChatGenerations";
 import type { Workflow } from "../types";
 import {
   isGenerateImageToolPart,
+  isReadImageToolPart,
   isSafeAttachmentUrl,
   toolOutputError,
   toolOutputGenerationId,
@@ -165,6 +166,33 @@ export function ChatMessageList({
                         Queueing image generation...
                       </p>
                     );
+                  }
+                }
+                if (isReadImageToolPart(part)) {
+                  const toolError = toolOutputError(part);
+                  if (toolError) {
+                    return (
+                      <p key={`${message.id}-tool-${index}`} className="chat-tool-error" role="status">
+                        Image read failed: {toolError}
+                      </p>
+                    );
+                  }
+                  if (part.state === "input-available" || part.state === "input-streaming") {
+                    return (
+                      <p key={`${message.id}-tool-${index}`} className="chat-tool-pending" role="status">
+                        Reading generated image...
+                      </p>
+                    );
+                  }
+                  if (part.state === "output-available") {
+                    const output = part.output as { ok?: unknown; status?: unknown } | undefined;
+                    if (output?.ok === true && (output.status === "queued" || output.status === "running")) {
+                      return (
+                        <p key={`${message.id}-tool-${index}`} className="chat-tool-pending" role="status">
+                          Image is still generating...
+                        </p>
+                      );
+                    }
                   }
                 }
                 return null;

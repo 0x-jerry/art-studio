@@ -9,13 +9,17 @@ import {
 } from "ai";
 import { createChatModel, toSafeChatError, type LlmConfig } from "./config";
 import { createImageTool, defaultWorkflowId, editWorkflows, imageWorkflows } from "./imageTool";
+import { createReadImageTool } from "./readImageTool";
 import { MAX_COMPLETION_STEPS } from "./protocol";
 
 export type PreparedChatTurn = {
   config: LlmConfig;
   messages: UIMessage[];
   modelMessages: ModelMessage[];
-  tools: { generate_image: ReturnType<typeof createImageTool> };
+  tools: {
+    generate_image: ReturnType<typeof createImageTool>;
+    read_image: ReturnType<typeof createReadImageTool>;
+  };
 };
 
 function buildSystemPrompt(): string {
@@ -37,6 +41,7 @@ function buildSystemPrompt(): string {
     "Only use attachment ids that appear in the conversation as [Attached image id: ...]. Never invent ids.",
     "denoise is ignored by reference-edit workflows; use resolution only when relevant.",
     "The tool queues the generation and returns immediately. Summarize what was queued (prompt, workflow, seed) without claiming the image is finished.",
+    "Call read_image with the generation_id from generate_image when you need to inspect the generated result; it waits for completion and loads the image for you.",
     "Reply in the user's language. Do not mention internal tool or schema details.",
   ].join("\n");
 }

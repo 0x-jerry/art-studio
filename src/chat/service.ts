@@ -8,6 +8,7 @@ import { ChatAttachmentError, resolveChatImage } from "./attachments";
 import { getLlmConfig, llmConfigStatus } from "./config";
 import { isValidConversationId, type ChatConversation } from "./conversations";
 import { createGenerationLimiter, createImageTool, type ImageToolAttachment } from "./imageTool";
+import { createReadImageTool } from "./readImageTool";
 import {
   ChatValidationError,
   MAX_TURN_ATTACHMENT_BYTES,
@@ -99,7 +100,7 @@ export async function prepareChatTurn(body: unknown): Promise<PreparedChatTurn> 
           includedIds.push(id!);
         }
       } else if (
-        part.type === "tool-generate_image" &&
+        (part.type === "tool-generate_image" || part.type === "tool-read_image") &&
         (part.state === "output-available" || part.state === "output-error")
       ) {
         parts.push(part);
@@ -116,6 +117,7 @@ export async function prepareChatTurn(body: unknown): Promise<PreparedChatTurn> 
       attachments,
       limiter: createGenerationLimiter(),
     }),
+    read_image: createReadImageTool(),
   };
   const modelMessages = await convertToModelMessages(modelMessagesInput, {
     tools,

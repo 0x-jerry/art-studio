@@ -89,6 +89,44 @@ test("preserves streaming meta and in-progress tool parts only when requested", 
   });
 });
 
+test("preserves read_image summary parts without image bytes", () => {
+  const transcript = sanitizeTranscript({
+    messages: [
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-read_image",
+            toolCallId: "call-1",
+            state: "output-available",
+            input: { generation_id: GENERATION_ID, image_index: 0 },
+            output: {
+              ok: true,
+              generation_id: GENERATION_ID,
+              image_index: 0,
+              filename: "result.png",
+              mime: "image/png",
+              bytes: "drop-me",
+            },
+          },
+        ],
+      },
+    ],
+  });
+  expect(transcript.messages[0].parts[0]).toMatchObject({
+    type: "tool-read_image",
+    output: {
+      ok: true,
+      generation_id: GENERATION_ID,
+      image_index: 0,
+      filename: "result.png",
+      mime: "image/png",
+    },
+  });
+  expect(JSON.stringify(transcript)).not.toContain("drop-me");
+});
+
 test("drops unsafe file URLs and keeps valid tool parts", () => {
   store.set(
     "artstudio-chat-v1",

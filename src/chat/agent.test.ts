@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { convertArrayToReadableStream, MockLanguageModelV4 } from "ai/test";
 import type { Generation } from "../db/types";
 import type { GenerateInput } from "../types";
-import { createChatAgentResponse } from "./agent";
+import { createChatAgentResponse, type PreparedChatTurn } from "./agent";
 import { createGenerationLimiter, createImageTool, type ImageToolContext } from "./imageTool";
+import { createReadImageTool } from "./readImageTool";
 
 const GENERATION_ID = "123e4567-e89b-42d3-a456-426614174002";
 
@@ -30,14 +31,14 @@ function textStream(text: string) {
   ]);
 }
 
-function toolStream(input: Record<string, unknown>) {
+function toolStream(input: Record<string, unknown>, toolName = "generate_image") {
   return {
     stream: convertArrayToReadableStream([
       { type: "stream-start", warnings: [] },
       {
         type: "tool-call",
         toolCallId: "call-1",
-        toolName: "generate_image",
+        toolName,
         input: JSON.stringify(input),
       },
       { type: "finish", usage, finishReason: { unified: "tool-calls", raw: undefined } },
@@ -71,7 +72,19 @@ function fakeGeneration(input: GenerateInput): Generation {
   };
 }
 
-function prepared(tools?: ReturnType<typeof createImageTool>) {
+function unusedReadImageTool() {
+  return createReadImageTool({
+    getGeneration: () => undefined,
+    loadImage: async () => {
+      throw new Error("unused");
+    },
+  });
+}
+
+function prepared(
+  generateTool?: ReturnType<typeof createImageTool>,
+  readImageTool = unusedReadImageTool(),
+): PreparedChatTurn {
   const context: ImageToolContext = {
     attachments: new Map(),
     limiter: createGenerationLimiter(4),
@@ -80,7 +93,10 @@ function prepared(tools?: ReturnType<typeof createImageTool>) {
     config: { baseUrl: "http://127.0.0.1:11434/v1", model: "test-model" },
     messages: [{ id: "u1", role: "user" as const, parts: [{ type: "text" as const, text: "hi" }] }],
     modelMessages: [{ role: "user" as const, content: "hi" }],
-    tools: { generate_image: tools ?? createImageTool(context, async (input) => fakeGeneration(input)) },
+    tools: {
+      generate_image: generateTool ?? createImageTool(context, async (input) => fakeGeneration(input)),
+      read_image: readImageTool,
+    },
   };
 }
 
@@ -118,6 +134,42 @@ test("executes generate_image once and continues to a final text response", asyn
   expect(body).toContain(GENERATION_ID);
   expect(body).toContain("Queued the fox.");
   expect(model.doStreamCalls).toHaveLength(2);
+});
+
+test("executes read_image and sends the generated image to the next model step", async () => {
+  const completed: Generation = { ...fakeGeneration({ workflow: "qwen-turbo" }), status: "completed" };
+  completed.images = [
+    {
+      filename: "result.png",
+      subfolder: "",
+      type: "output",
+      url: "/api/image?filename=result.png",
+    },
+  ];
+  const bytes = new Uint8Array([137, 80, 78, 71]);
+  const readImageTool = createReadImageTool({
+    getGeneration: () => completed,
+    loadImage: async () => ({ bytes, mime: "image/png", filename: "result.png" }),
+  });
+  const model = new MockLanguageModelV4({
+    doStream: [
+      toolStream({ generation_id: GENERATION_ID }, "read_image"),
+      textStream("I can see the generated image."),
+    ],
+  });
+  const response = createChatAgentResponse(prepared(undefined, readImageTool), {
+    model: model as unknown as ReturnType<typeof import("./config").createChatModel>,
+  });
+  const body = await response.text();
+  expect(body).toContain("I can see the generated image.");
+  expect(model.doStreamCalls).toHaveLength(2);
+  const secondPrompt = model.doStreamCalls[1].prompt as unknown[];
+  const serialized = JSON.stringify(secondPrompt, (_key, value) =>
+    value instanceof Uint8Array ? Array.from(value) : value,
+  );
+  expect(serialized).toContain('"type":"file"');
+  expect(serialized).toContain('"mediaType":"image/png"');
+  expect(serialized).toContain("137,80,78,71");
 });
 
 test("enforces the generation cap across parallel tool calls", async () => {

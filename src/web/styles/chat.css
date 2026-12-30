@@ -1494,6 +1494,10 @@
   max-width: 170px;
 }
 
+.chat-scale-control .select-trigger {
+  max-width: 90px;
+}
+
 .chat-ratio-control .select-trigger:focus-visible {
   outline: 0;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent);

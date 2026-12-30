@@ -47,6 +47,7 @@ export function ChatSession({
   const [draft, setDraft] = useState("");
   const [ratio, setRatio] = useState<ChatAspectRatio | "">("");
   const [workflow, setWorkflow] = useState("");
+  const [scale, setScale] = useState<number | "">("");
   const [attachments, setAttachments] = useState<ChatAttachmentRef[]>([]);
   const [uploading, setUploading] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -106,7 +107,7 @@ export function ChatSession({
             !item.tags.includes("t2v") &&
             !item.tags.includes("i2v"),
         )
-        .map((item) => ({ id: item.id, name: item.name })),
+        .map((item) => ({ id: item.id, name: item.name, steppe_scales: item.steppe_scales })),
     [workflowMap],
   );
   const { generations } = useChatGenerations(generationIds);
@@ -164,15 +165,25 @@ export function ChatSession({
     [attachments.length, uploading, streaming, starting],
   );
 
+  function changeWorkflow(next: string) {
+    setWorkflow(next);
+    if (scale === "") return;
+    const scales = next ? (workflowMap.get(next)?.steppe_scales ?? []) : [];
+    if (!scales.includes(scale)) setScale("");
+  }
+
   async function submitMessage() {
     const text = draft.trim();
     if (!text && attachments.length === 0) return;
     if (configDisabled || streaming || starting || uploading) return;
     const parts: UIMessage["parts"] = [];
     const selectedWorkflow = workflow ? workflowMap.get(workflow) : undefined;
+    const selectedScale =
+      scale !== "" && selectedWorkflow?.steppe_scales.includes(scale) ? scale : "";
     const messageText = appendPromptNotes(text, {
       ratio,
       workflow: workflow ? { id: workflow, name: selectedWorkflow?.name } : null,
+      scale: selectedScale,
     });
     if (messageText) parts.push({ type: "text", text: messageText });
     for (const attachment of attachments) {
@@ -194,6 +205,7 @@ export function ChatSession({
       setDraft("");
       setRatio("");
       setWorkflow("");
+      setScale("");
       setAttachments([]);
     } catch (caught) {
       setSendError(caught instanceof Error ? caught.message : "Failed to send message");
@@ -293,7 +305,9 @@ export function ChatSession({
         onRatioChange={setRatio}
         workflow={workflow}
         workflows={chatWorkflows}
-        onWorkflowChange={setWorkflow}
+        onWorkflowChange={changeWorkflow}
+        scale={scale}
+        onScaleChange={setScale}
         uploading={uploading}
         starting={starting}
         streaming={streaming}

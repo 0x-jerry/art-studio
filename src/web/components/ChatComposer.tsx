@@ -20,8 +20,10 @@ export interface ChatComposerProps {
   ratio: ChatAspectRatio | "";
   onRatioChange: (ratio: ChatAspectRatio | "") => void;
   workflow: string;
-  workflows: { id: string; name: string }[];
+  workflows: { id: string; name: string; steppe_scales: number[] }[];
   onWorkflowChange: (workflow: string) => void;
+  scale: number | "";
+  onScaleChange: (scale: number | "") => void;
   uploading: boolean;
   starting: boolean;
   streaming: boolean;
@@ -42,6 +44,8 @@ export function ChatComposer({
   workflow,
   workflows,
   onWorkflowChange,
+  scale,
+  onScaleChange,
   uploading,
   starting,
   streaming,
@@ -54,6 +58,15 @@ export function ChatComposer({
   const busy = streaming || starting;
   const canSend =
     !disabled && !uploading && !busy && (value.trim().length > 0 || attachments.length > 0);
+  const selectedWorkflow = workflows.find((item) => item.id === workflow);
+  const scaleOptions: SelectOption<string>[] = [
+    { value: "", label: "Scale" },
+    ...(selectedWorkflow?.steppe_scales ?? []).map((value) => ({
+      value: String(value),
+      label: `${value}×`,
+    })),
+  ];
+  const scaleDisabled = disabled || busy || scaleOptions.length <= 1;
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -223,6 +236,31 @@ export function ChatComposer({
                 title="Clear workflow"
                 disabled={disabled || busy}
                 onClick={() => onWorkflowChange("")}
+              >
+                <Icon name="close" size={11} />
+              </button>
+            )}
+          </div>
+          <div className={`chat-ratio-control chat-scale-control${scale !== "" ? " has-value" : ""}`}>
+            <SelectMenu
+              className="chat-scale-trigger"
+              menuClassName="chat-ratio-menu"
+              ariaLabel="Steppe upscale scale"
+              value={scale === "" ? "" : String(scale)}
+              options={scaleOptions}
+              disabled={scaleDisabled}
+              placement="top-start"
+              maxWidth={160}
+              onChange={(value) => onScaleChange(value ? Number(value) : "")}
+            />
+            {scale !== "" && (
+              <button
+                type="button"
+                className="chat-ratio-clear"
+                aria-label={`Clear scale ${scale}×`}
+                title="Clear scale"
+                disabled={disabled || busy}
+                onClick={() => onScaleChange("")}
               >
                 <Icon name="close" size={11} />
               </button>

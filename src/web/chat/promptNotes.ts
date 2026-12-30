@@ -7,6 +7,7 @@ export function appendPromptNotes(
   notes: {
     ratio: ChatAspectRatio | "";
     workflow: { id: string; name?: string } | null;
+    scale: number | "";
   },
 ): string {
   const parts = [text.trim()];
@@ -17,5 +18,6 @@ export function appendPromptNotes(
       : notes.workflow.id;
     parts.push(`Use workflow: ${label}`);
   }
+  if (notes.scale) parts.push(`Steppe upscale: ${notes.scale}×`);
   return parts.filter(Boolean).join("\n\n");
 }

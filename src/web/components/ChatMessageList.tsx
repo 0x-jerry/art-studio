@@ -13,6 +13,7 @@ import {
   type ChatFilePart,
 } from "../chat/messages";
 import { ChatGenerationCard } from "./ChatGenerationCard";
+import { ChatMarkdown } from "./ChatMarkdown";
 import { ChatReasoning } from "./ChatReasoning";
 import { ChatToolCall, type ChatToolTone } from "./ChatToolCall";
 
@@ -164,6 +165,8 @@ export function ChatMessageList({
         {messages.map((message) => {
           const messageMeta = meta[message.id];
           const isAssistant = message.role === "assistant";
+          const isLastMessage = message.id === messages[messages.length - 1]?.id;
+          const messageStreaming = streaming && isAssistant && isLastMessage;
           return (
             <article
               key={message.id}
@@ -188,9 +191,13 @@ export function ChatMessageList({
                   const text = (part as { text: string }).text;
                   if (!text) return null;
                   return (
-                    <p key={`${message.id}-text-${index}`} className="chat-message-text">
+                    <ChatMarkdown
+                      key={`${message.id}-text-${index}`}
+                      className="chat-message-text"
+                      streaming={messageStreaming}
+                    >
                       {text}
-                    </p>
+                    </ChatMarkdown>
                   );
                 }
                 if (part.type === "file") {

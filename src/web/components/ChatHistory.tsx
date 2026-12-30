@@ -37,18 +37,31 @@ export function ChatHistory({
           conversations.map((conversation) => {
             const title = conversation.title || NEW_CHAT_TITLE;
             const saved = conversation.messages.length > 0;
+            const active = conversation.id === activeId;
             return (
-              <div className="chat-history-row" key={conversation.id}>
+              <div
+                className={`chat-history-row${active ? " is-active" : ""}`}
+                key={conversation.id}
+              >
                 <button
-                  className={`chat-history-item${conversation.id === activeId ? " is-active" : ""}`}
+                  className="chat-history-item"
                   type="button"
-                  aria-current={conversation.id === activeId ? "page" : undefined}
+                  aria-current={active ? "page" : undefined}
                   title={title}
                   onClick={() => onSelect(conversation.id)}
                 >
                   <span className="chat-history-title">{title}</span>
-                  <span className="chat-history-time">
-                    {formatHistoryTime(conversation.updatedAt)}
+                  <span className="chat-history-meta">
+                    {conversation.streaming && (
+                      <span
+                        className="chat-history-spinner"
+                        role="status"
+                        aria-label="Generating"
+                      />
+                    )}
+                    <span className="chat-history-time">
+                      {formatHistoryTime(conversation.updatedAt)}
+                    </span>
                   </span>
                 </button>
                 {saved && (

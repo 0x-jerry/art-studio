@@ -71,6 +71,17 @@
   align-items: center;
   gap: 2px;
   min-width: 0;
+  padding-right: 4px;
+  border-radius: 10px;
+  transition: background 120ms ease;
+}
+
+.chat-history-row:hover {
+  background: var(--surface-raised);
+}
+
+.chat-history-row.is-active {
+  background: var(--accent-wash);
 }
 
 .chat-history-item {
@@ -79,7 +90,7 @@
   gap: 3px;
   min-width: 0;
   width: 100%;
-  padding: 8px 10px;
+  padding: 8px 4px 8px 10px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -87,17 +98,29 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 120ms ease, color 120ms ease;
+  transition: color 120ms ease;
 }
 
-.chat-history-item:hover {
-  background: var(--surface-raised);
+.chat-history-row:hover .chat-history-item,
+.chat-history-row.is-active .chat-history-item {
   color: var(--ink);
 }
 
-.chat-history-item.is-active {
-  background: var(--accent-wash);
-  color: var(--ink);
+.chat-history-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.chat-history-spinner {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--line-strong);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: chat-spin 700ms linear infinite;
 }
 
 .chat-history-title {
@@ -133,7 +156,7 @@
 
 .chat-history-row:hover .chat-history-delete,
 .chat-history-row:focus-within .chat-history-delete,
-.chat-history-item.is-active + .chat-history-delete {
+.chat-history-row.is-active .chat-history-delete {
   opacity: 1;
 }
 
@@ -1452,7 +1475,7 @@
     flex: none;
     width: auto;
     max-width: 190px;
-    padding: 6px 10px;
+    padding: 6px 4px 6px 10px;
   }
 
   .chat-history-delete {

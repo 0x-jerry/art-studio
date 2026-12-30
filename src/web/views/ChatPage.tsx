@@ -113,6 +113,37 @@ export function ChatPage() {
     });
   }, []);
 
+  const hasStreaming = conversations.some((conversation) => conversation.streaming);
+  useEffect(() => {
+    if (!hasStreaming) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    async function poll() {
+      let keepPolling = true;
+      try {
+        const loaded = await fetchChatConversations();
+        if (cancelled) return;
+        setConversations((current) => {
+          const byId = new Map(loaded.map((conversation) => [conversation.id, conversation]));
+          const merged = current.map((conversation) => byId.get(conversation.id) ?? conversation);
+          const known = new Set(current.map((conversation) => conversation.id));
+          return [...merged, ...loaded.filter((conversation) => !known.has(conversation.id))];
+        });
+        keepPolling = loaded.some((conversation) => conversation.streaming);
+      } catch {
+        keepPolling = true;
+      }
+      if (!cancelled && keepPolling) timer = setTimeout(() => void poll(), 1000);
+    }
+
+    timer = setTimeout(() => void poll(), 1000);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [hasStreaming]);
+
   function switchConversation(id: string) {
     if (id === activeId) return;
     setConversations((current) =>

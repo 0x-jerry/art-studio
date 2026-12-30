@@ -1,0 +1,97 @@
+import type { WorkflowPreset } from "./types";
+
+export const mossTurbo: WorkflowPreset = {
+  id: "moss-turbo",
+  name: "MOSS Image SFT Turbo",
+  description: "Dense panoramic world-building with real negative-prompt support. Default run: ~25s warm / ~55s cold on RTX 3060.",
+  tags: ["t2i", "i2i"],
+  maxInputImages: 1,
+  defaults: {
+    width: 1344,
+    height: 768,
+    steps: 8,
+    negativePrompt: "nsfw, worst quality, bad anatomy, watermark, jpeg artifact",
+    filenamePrefix: "moss_turbo",
+    cfg: 1.0,
+    denoise: 0.75,
+  },
+  build(params) {
+    const inputImage = params.inputImages?.[0];
+    return {
+      "1": {
+        class_type: "UnetLoaderGGUFDynamicVRAM",
+        inputs: { unet_name: "moss_image_sft_turbo-Q4_K_M.gguf" },
+      },
+      "2": {
+        class_type: "CLIPLoader",
+        inputs: { clip_name: "qwen3.5_9b_int8_convrot.safetensors", type: "moss_image", device: "default" },
+      },
+      "3": {
+        class_type: "CLIPTextEncode",
+        inputs: { text: params.prompt, clip: ["2", 0] },
+      },
+      "3b": {
+        class_type: "CLIPTextEncode",
+        inputs: { text: params.negativePrompt, clip: ["2", 0] },
+      },
+      ...(inputImage
+        ? {
+            "9": {
+              class_type: "LoadImage",
+              inputs: { image: inputImage },
+            },
+            "10": {
+              class_type: "ResizeAndPadImage",
+              inputs: {
+                image: ["9", 0],
+                target_width: params.width,
+                target_height: params.height,
+                padding_color: "black",
+                interpolation: "lanczos",
+              },
+            },
+            "11": {
+              class_type: "VAEEncode",
+              inputs: { pixels: ["10", 0], vae: ["6", 0] },
+            },
+            "12": {
+              class_type: "RepeatLatentBatch",
+              inputs: { samples: ["11", 0], amount: 1 },
+            },
+          }
+        : {
+            "4": {
+              class_type: "EmptyFlux2LatentImage",
+              inputs: { width: params.width, height: params.height, batch_size: 1 },
+            },
+          }),
+      "5": {
+        class_type: "KSampler",
+        inputs: {
+          seed: params.seed,
+          steps: params.steps,
+          cfg: params.cfg ?? 1.0,
+          sampler_name: "er_sde",
+          scheduler: "simple",
+          denoise: inputImage ? (params.denoise ?? 0.75) : 1.0,
+          model: ["1", 0],
+          positive: ["3", 0],
+          negative: ["3b", 0],
+          latent_image: inputImage ? ["12", 0] : ["4", 0],
+        },
+      },
+      "6": {
+        class_type: "VAELoader",
+        inputs: { vae_name: "flux2-vae.safetensors" },
+      },
+      "7": {
+        class_type: "VAEDecode",
+        inputs: { samples: ["5", 0], vae: ["6", 0] },
+      },
+      "8": {
+        class_type: "SaveImage",
+        inputs: { filename_prefix: params.filenamePrefix, images: ["7", 0] },
+      },
+    };
+  },
+};

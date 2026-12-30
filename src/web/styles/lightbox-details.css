@@ -1,0 +1,242 @@
+.lightbox-details {
+  display: flex;
+  flex: 0 0 372px;
+  flex-direction: column;
+  gap: 18px;
+  width: 372px;
+  max-width: 372px;
+  padding: 22px;
+  overflow-y: auto;
+  border-left: 1px solid var(--lb-line);
+  background: var(--lb-panel);
+  scrollbar-color: color-mix(in srgb, var(--lb-text) 18%, transparent) transparent;
+}
+
+.lightbox-details .workflow-badge {
+  border-color: var(--lb-line);
+  background: var(--lb-chip-bg);
+  color: var(--lb-text-soft);
+}
+
+.lightbox-details .overline {
+  color: var(--lb-muted);
+}
+
+.details-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.workflow-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.workflow-tag {
+  display: inline-flex;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.lightbox-details .workflow-tag {
+  border-color: var(--lb-line);
+  background: var(--lb-chip-bg);
+  color: var(--lb-muted);
+}
+
+.details-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.details-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.details-block h4,
+.error-dialog-section h4 {
+  margin: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
+.details-block h4 {
+  color: var(--lb-muted);
+}
+
+.copy-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--lb-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.copy-button:hover {
+  background: var(--lb-control-hover);
+  color: var(--lb-text);
+}
+
+.copy-button-failed {
+  color: var(--danger);
+}
+
+.details-prompt {
+  margin: 0;
+  color: var(--lb-text-soft);
+  font-size: 13px;
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.details-prompt.is-clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+}
+
+.details-prompt-negative {
+  color: var(--lb-muted);
+}
+
+.lightbox-details .text-button {
+  color: var(--lb-accent);
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--lb-line);
+  border-radius: 12px;
+  background: var(--lb-line);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 11px 12px;
+  background: var(--lb-panel);
+}
+
+.stat-label {
+  color: var(--lb-muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.stat-value {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-wrap: anywhere;
+  color: var(--lb-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-copy {
+  display: grid;
+  place-items: center;
+  padding: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--lb-muted);
+}
+
+.stat-copy:hover {
+  color: var(--lb-text);
+}
+
+.stat-wide {
+  grid-column: 1 / -1;
+}
+
+.details-error {
+  max-height: 160px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent);
+  border-radius: 10px;
+  background: var(--danger-wash);
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.details-footnote {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--lb-line);
+  color: var(--lb-faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.details-filename {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.details-filename:hover {
+  background: var(--lb-chip-bg);
+  color: var(--lb-text);
+}
+
+.details-filename-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

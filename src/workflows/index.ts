@@ -1,0 +1,40 @@
+import { flux3Klein } from "./flux3-klein";
+import { ideogram46 } from "./ideogram-46";
+import { qwenTurbo } from "./qwen-turbo";
+import type { WorkflowPreset } from "./types";
+import { wan225b } from "./wan22-5b";
+
+const presets: WorkflowPreset[] = [qwenTurbo, ideogram46, flux3Klein, wan225b];
+
+const registry = new Map(presets.map((preset) => [preset.id, preset]));
+
+export function getWorkflow(id: string): WorkflowPreset | undefined {
+  return registry.get(id);
+}
+
+export function listWorkflows() {
+  return presets.map((preset) => {
+    const defaults =
+      typeof preset.defaults === "function" ? preset.defaults({}) : preset.defaults;
+    return {
+      id: preset.id,
+      name: preset.name,
+      description: preset.description,
+      tags: preset.tags,
+      max_input_images: preset.maxInputImages,
+      supports_denoise: preset.supportsDenoise !== false,
+      i2i_output_size: preset.i2iOutputSize ?? "requested",
+      defaults: {
+        width: defaults.width,
+        height: defaults.height,
+        steps: defaults.steps,
+        negative_prompt: defaults.negativePrompt,
+        ...(defaults.cfg !== undefined ? { cfg: defaults.cfg } : {}),
+        ...(defaults.resolution !== undefined ? { resolution: defaults.resolution } : {}),
+        ...(defaults.denoise !== undefined ? { denoise: defaults.denoise } : {}),
+        ...(defaults.length !== undefined ? { length: defaults.length } : {}),
+        ...(defaults.fps !== undefined ? { fps: defaults.fps } : {}),
+      },
+    };
+  });
+}

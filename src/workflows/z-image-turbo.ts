@@ -1,0 +1,101 @@
+import type { WorkflowPreset } from "./types";
+
+export const zImageTurbo: WorkflowPreset = {
+  id: "z-image-turbo",
+  name: "Z-Image Turbo",
+  description: "Quick anime and illustration drafts. Default run: ~17s warm / ~70s cold on RTX 3060. Image edits use denoise and the requested width/height.",
+  tags: ["t2i", "i2i"],
+  maxInputImages: 1,
+  defaults: {
+    width: 960,
+    height: 544,
+    steps: 9,
+    negativePrompt: "blurry ugly bad",
+    filenamePrefix: "z_image_turbo",
+    cfg: 1.0,
+    denoise: 0.75,
+  },
+  build(params) {
+    const inputImage = params.inputImages?.[0];
+    return {
+      "1": {
+        class_type: "UnetLoaderGGUF",
+        inputs: { unet_name: "z_image_turbo-Q4_K_M.gguf" },
+      },
+      "2": {
+        class_type: "CLIPLoaderGGUF",
+        inputs: { clip_name: "Qwen3-4B-Q4_K_M.gguf", type: "lumina2" },
+      },
+      "3": {
+        class_type: "CLIPTextEncode",
+        inputs: { text: params.prompt, clip: ["2", 0] },
+      },
+      "4": {
+        class_type: "CLIPTextEncode",
+        inputs: { text: params.negativePrompt, clip: ["2", 0] },
+      },
+      ...(inputImage
+        ? {
+            "11": {
+              class_type: "LoadImage",
+              inputs: { image: inputImage },
+            },
+            "12": {
+              class_type: "ResizeAndPadImage",
+              inputs: {
+                image: ["11", 0],
+                target_width: params.width,
+                target_height: params.height,
+                padding_color: "black",
+                interpolation: "lanczos",
+              },
+            },
+            "13": {
+              class_type: "VAEEncode",
+              inputs: { pixels: ["12", 0], vae: ["8", 0] },
+            },
+            "14": {
+              class_type: "RepeatLatentBatch",
+              inputs: { samples: ["13", 0], amount: 1 },
+            },
+          }
+        : {
+            "5": {
+              class_type: "EmptySD3LatentImage",
+              inputs: { width: params.width, height: params.height, batch_size: 1 },
+            },
+          }),
+      "6": {
+        class_type: "ModelSamplingAuraFlow",
+        inputs: { model: ["1", 0], shift: 3.0, sampling: "flow" },
+      },
+      "7": {
+        class_type: "KSampler",
+        inputs: {
+          seed: params.seed,
+          steps: params.steps,
+          cfg: params.cfg ?? 1.0,
+          sampler_name: "euler",
+          scheduler: "simple",
+          denoise: inputImage ? (params.denoise ?? 0.75) : 1.0,
+          model: ["6", 0],
+          positive: ["3", 0],
+          negative: ["4", 0],
+          latent_image: inputImage ? ["14", 0] : ["5", 0],
+        },
+      },
+      "8": {
+        class_type: "VAELoader",
+        inputs: { vae_name: "flux-vae.safetensors" },
+      },
+      "9": {
+        class_type: "VAEDecode",
+        inputs: { samples: ["7", 0], vae: ["8", 0] },
+      },
+      "10": {
+        class_type: "SaveImage",
+        inputs: { filename_prefix: params.filenamePrefix, images: ["9", 0] },
+      },
+    };
+  },
+};

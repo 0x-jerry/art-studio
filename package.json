@@ -1,0 +1,22 @@
+{
+  "name": "artgen",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "artgen": "bin/artgen.ts"
+  },
+  "scripts": {
+    "dev": "bun --watch src/dev.ts",
+    "start": "bun src/index.ts"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "^1.8.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0"
+  }
+}

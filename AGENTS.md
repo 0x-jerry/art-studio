@@ -1,0 +1,167 @@
+# Image Generation Agent Guide
+
+All paths are relative to the workspace root (`.`, i.e. `E:\ImageGeneration`).
+Generate and inspect images through the app API at http://127.0.0.1:8080 instead of submitting raw ComfyUI graphs.
+
+## Environment
+
+- App API server: Bun + Hono, default http://127.0.0.1:8080 (`PORT` overrides; `bun run dev` uses 8081)
+- ComfyUI: `ComfyUI` (v0.50.0), http://127.0.0.1:8188
+- GPU: RTX 3060, 12 GB VRAM
+- Python for ComfyUI only: `ComfyUI\.venv\Scripts\python.exe` (3.11). No system python. No `pip` — use `ComfyUI\.venv\Scripts\uv.exe`.
+- Input: `ComfyUI\input`, Output: `ComfyUI\output` (`COMFYUI_OUTPUT_DIR` overrides; `COMFYUI_OUTPU_DIR` is accepted as an alias)
+- Models: `models\` (wired via `ComfyUI\extra_model_paths.yaml`)
+- Workflow presets live in `src/workflows\`; each owns its model, encoder and VAE pairings. Never mix families.
+
+## Start servers
+
+App server (from workspace root):
+
+```bash
+curl -sf http://127.0.0.1:8080/health >/dev/null || artgen start
+artgen stop
+```
+
+Or start in the background directly:
+
+```powershell
+try { Invoke-RestMethod http://127.0.0.1:8080/health -TimeoutSec 2 } catch {
+  Start-Process -FilePath 'bun' -ArgumentList 'src/index.ts' -WorkingDirectory '.' -PassThru -WindowStyle Hidden `
+    -RedirectStandardOutput 'server_run.log' -RedirectStandardError 'server_run.err.log'
+}
+```
+
+## API
+
+Base URL: `http://127.0.0.1:8080`
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| GET | `/api/workflows` | List workflow ids, names, descriptions, tags (`t2i`/`i2i`), `max_input_images`, defaults |
+| POST | `/api/generate` | Queue a generation (auto-starts ComfyUI if needed), returns `202` with the generation object |
+| GET | `/api/generations/:id` | Poll one generation: `status`, `progress`, `seed`, `images` |
+| GET | `/api/generations?limit=50&offset=0` | Recent generations |
+| GET | `/api/image?filename=&format=png|webp&quality=1-100` | Fetch an output image compressed via Bun.Image (default `webp`, quality 95; PNG maps quality to zlib level 0–9) |
+| GET | `/api/video?filename=` | Fetch an output video (supports Range requests) |
+
+Workflow ids: `qwen-turbo`, `qwen-base`, `ideogram-4.6`, `flux3-klein`, `moss-turbo`, `z-image-turbo`, `wan22-5b`. Call `/api/workflows` for current defaults and input limits.
+
+### Generate
+
+`POST /api/generate` JSON body:
+
+- `workflow` (required): workflow id
+- `prompt` (required): text prompt, up to 10000 chars
+- `negative_prompt`: up to 4000 chars
+- `width`, `height`: integers, multiples of 16, 16–4096; for Qwen reference edits the output size follows the first reference image instead
+- `steps`: 1–100
+- `seed`: integer; random when omitted (returned in the generation)
+- `batch_size`: 1–8, default 1; not a workflow default. The app submits all items upfront as separate single-item ComfyUI prompts with seeds `seed`, `seed + 1`, ...; ComfyUI executes them sequentially.
+- `filename_prefix`: letters, numbers, `.`, `_`, `-`
+- `cfg`: 0–20
+- `resolution`: integer, `0` or a multiple of 32, 0–2048 (Qwen workflows); `0` keeps reference images at native size
+- `length`: video frame count, 1–4096 (`wan22-5b`; rounded down to 4n+1, e.g. 49 or 121)
+- `fps`: video frame rate, 1–120 (`wan22-5b`)
+- `input_images`: array of ComfyUI input filenames or `data:image/...;base64,...` URLs (uploaded automatically, max 20 MB each); `input_image` accepted as a single-item shortcut
+- `denoise`: 0.01–1, used only when `input_images` is set; ignored for reference-edit workflows (`qwen-turbo`, `qwen-base`, `flux3-klein`, `ideogram-4.6`), which always sample at full denoise
+
+Omitted fields fall back to the workflow defaults. Available fields and per-workflow limits are returned by `GET /api/workflows`.
+
+### Poll and preview
+
+```powershell
+$server = "http://127.0.0.1:8080"
+$body = @{
+  workflow = "qwen-turbo"
+  prompt = "a cute cat on a sofa, studio lighting"
+  width = 512
+  height = 288
+  steps = 8
+  seed = 42
+  batch_size = 1
+} | ConvertTo-Json
+$gen = Invoke-RestMethod -Method Post -Uri "$server/api/generate" -ContentType "application/json" -Body $body
+while ($gen.status -in @("queued", "running")) {
+  Start-Sleep -Seconds 2
+  $gen = Invoke-RestMethod "$server/api/generations/$($gen.id)"
+}
+if ($gen.status -ne "completed") { throw $gen.error }
+foreach ($image in $gen.images) {
+  $path = "workflows\preview_$($gen.id)_$($image.filename)"
+  Invoke-WebRequest "$server$($image.url)" -OutFile $path
+  Write-Output $path
+}
+```
+
+`images[].url` is relative to the app server (`/api/image?...` for images, `/api/video?...` for videos). Preview a result by:
+
+- Opening the downloaded file (for example with the `read` tool) or `Start-Process $path`
+- Opening `http://127.0.0.1:8080` for the live UI with progress, history, filter and lightbox
+- Visiting `$server$($image.url)` directly in a browser
+
+Output files are also written to `ComfyUI\output\<filename>`. `workflows\` is for scratch scripts and downloaded previews.
+
+### Image edits
+
+Copy or reference an existing image, then send it via `input_images` (server uploads data URLs to `ComfyUI\input`). Example:
+
+```powershell
+$body = @{
+  workflow = "qwen-turbo"
+  prompt = "turn the cat into a watercolor painting"
+  input_images = @("cat.png")
+  steps = 8
+  resolution = 1024
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri "$server/api/generate" -ContentType "application/json" -Body $body
+```
+
+Qwen Image 2.1 edits are reference-conditioned, not pixel-preserving img2img: the reference image is encoded into the conditioning and sampling always starts from full noise (`denoise = 1.0`). Sending `denoise` is accepted but ignored. `width`/`height` are also ignored for Qwen edits; the output size follows the first reference image scaled to about `resolution × resolution` pixels, preserving aspect ratio. Set `resolution = 0` to keep the reference at its native size (rounded to a multiple of 32). To target an exact canvas, prepare the reference at that aspect ratio and use `resolution = 0` or a `resolution` matching the target area.
+
+## Video (`wan22-5b`)
+
+Wan2.2 TI2V 5B GGUF (24 fps, 960×544, 49 frames by default). Text-to-video runs the base model at 20 steps, CFG 5, uni_pc/simple; image-to-video applies the 4-step Turbo LoRA at 4 steps, CFG 1, euler/simple (the Turbo LoRA is I2V-only and produces noise on T2V). Requires `Wan2.2-TI2V-5B-Q4_K_M.gguf` in `models/unet`, `Wan2.2_VAE.safetensors` in `models/VAE`, `Wan22_TI2V_5B_Turbo_lora_rank_64_fp16.safetensors` in `models/Lora`, and `umt5-xxl-encoder-Q4_K_M.gguf` in `models/clip`.
+
+- Without `input_images` it is text-to-video; with one input image it is image-to-video (the image becomes the start frame). `denoise` is ignored.
+- `width`/`height` are rounded to multiples of 32; `length` is rounded down to 4n+1.
+- Output is MP4 (`SaveVideo`); `images[]` in the generation response points to the video file. The web UI plays video outputs in the lightbox.
+
+## Transparent images
+
+Use `qwen-turbo` or `qwen-base`: Qwen Image 2.1's VAE is natively RGBA, so `SaveImage` writes an RGBA PNG with no chroma key. Other workflows output RGB.
+
+- Prompt must explicitly ask for transparency: `This is an RGBA image with transparency. <scene>. The image has alpha channel and the background is transparent.`
+- Keep `cfg = 1.0`, empty `negative_prompt`, and do not mention a backdrop, shadow or frame (they render opaque).
+
+```powershell
+$server = "http://127.0.0.1:8080"
+$body = @{
+  workflow = "qwen-turbo"
+  prompt = "This is an RGBA image with transparency. A cute cat sitting on a sofa, studio lighting. The image has alpha channel and the background is transparent."
+  negative_prompt = ""
+  width = 1024
+  height = 1024
+  steps = 8
+  cfg = 1.0
+  seed = 42
+} | ConvertTo-Json
+$gen = Invoke-RestMethod -Method Post -Uri "$server/api/generate" -ContentType "application/json" -Body $body
+```
+
+Preview transparent PNGs on a dark/checkered background (for example in the web UI lightbox); a white background can hide the alpha edge.
+
+## Iterative workflow
+
+1. **Draft**: 512x288/640x360, 4–8 steps, batch 2–4 with different seeds. Short prompt.
+2. **Score each /10** (subject, composition, lighting/color, style, artifacts). Only 9–10 advances; record the seed and settings.
+3. **Edit approved draft**: reference the approved image via `input_images`, keep seed/settings, adjust prompt (and `denoise` for workflows that support it). Re-score until 9+.
+4. **Final high-res**: larger `width`/`height` and/or more steps with the approved seed. Distinct `filename_prefix`; verify the downloaded file.
+
+Record best seed, prompt, workflow and settings with outputs. Failed generations expose details in `error`.
+
+## Notes
+
+- Failures show as `status: "failed"` with an `error` message, or in `ComfyUI\server_run.log`, `ComfyUI\server_run.err.log`, `ComfyUI\user\comfyui.log`.
+- Do not submit UI-format workflow JSON to ComfyUI `/prompt`; extend presets in `src/workflows\` and use `/api/generate`.
+- `POST /api/generate` returns `400` for invalid params with `{ "error": "..." }`; unknown workflows also list `available_workflows`.
+- Import errors like `No module named 'comfy_aimdo.storage'`: `uv pip install --python ComfyUI\.venv\Scripts\python.exe -r ComfyUI\requirements.txt`, or launch ComfyUI with `--disable-dynamic-vram`.

@@ -1,0 +1,161 @@
+@media (max-width: 640px) {
+  .topbar-inner {
+    height: 58px;
+    padding: 0 14px;
+  }
+
+  .brand-name-full,
+  .brand-tag {
+    display: none;
+  }
+
+  .brand-name-short {
+    display: inline;
+  }
+
+  .engine-status {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .engine-status-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .engine-status > .icon {
+    width: 11px;
+    height: 11px;
+  }
+
+  .topbar-divider,
+  .button-label {
+    display: none;
+  }
+
+  .topbar-actions {
+    gap: 3px;
+  }
+
+  .icon-button {
+    min-width: 36px;
+    padding: 0 8px;
+  }
+
+  .workspace {
+    padding: 24px 16px 60px;
+  }
+
+  .content-bar {
+    margin-bottom: 12px;
+  }
+
+  .history-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .pagination-pages {
+    display: none;
+  }
+
+  .pagination-compact {
+    display: inline;
+  }
+
+  .pagination {
+    gap: 12px;
+    margin-top: 30px;
+  }
+
+  .card-check {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .media-open-hint {
+    display: none;
+  }
+
+  .card-openable:hover {
+    transform: none;
+  }
+
+  .card-body {
+    padding: 15px 16px 13px;
+  }
+
+  .empty-state {
+    min-height: 300px;
+    padding: 28px 18px;
+  }
+
+  .lightbox-actions .button span {
+    display: none;
+  }
+
+  .lightbox-actions .button {
+    width: 36px;
+    padding: 0;
+  }
+
+  .lightbox-heading {
+    gap: 8px;
+  }
+
+  .lightbox-details {
+    gap: 15px;
+    padding: 16px;
+  }
+
+  .details-heading {
+    margin-top: 2px;
+  }
+
+  .selection-dock {
+    max-width: calc(100vw - 20px);
+  }
+}
+
+@media (max-width: 420px) {
+  .selection-dock-count {
+    max-width: 132px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .selection-dock {
+    padding-left: 12px;
+  }
+
+  .lightbox-position {
+    display: none;
+  }
+}
+
+@media (hover: none) {
+  .card-check {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .media-open-hint {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -74,6 +74,11 @@ export function resolveParams(
   }
 
   const inputImages = readInputImages(input, preset.maxInputImages);
+  const rawMaskImage = readString(input.mask_image, "mask_image", 30_000_000);
+  if (rawMaskImage !== undefined && rawMaskImage.trim().length === 0) {
+    throw new ValidationError("mask_image must be a non-empty string");
+  }
+  const maskImage = rawMaskImage;
   const defaults =
     typeof preset.defaults === "function" ? preset.defaults(input) : preset.defaults;
 
@@ -96,11 +101,16 @@ export function resolveParams(
     throw new ValidationError("filename_prefix may only contain letters, numbers, dots, underscores and hyphens");
   }
 
-  const requestedDenoise = inputImages ? readNumber(input.denoise, "denoise", 0.01, 1) : undefined;
+  const requestedDenoise =
+    inputImages && maskImage === undefined
+      ? readNumber(input.denoise, "denoise", 0.01, 1)
+      : undefined;
   const denoise = inputImages
-    ? preset.supportsDenoise === false
+    ? maskImage !== undefined
       ? 1.0
-      : (requestedDenoise ?? defaults.denoise ?? 0.75)
+      : preset.supportsDenoise === false
+        ? 1.0
+        : (requestedDenoise ?? defaults.denoise ?? 0.75)
     : undefined;
 
   const steppeScaleInput = readInteger(input.steppe_scale, "steppe_scale", 1, 4);
@@ -109,6 +119,17 @@ export function resolveParams(
   }
   if (steppeScaleInput !== undefined && steppeScaleInput > 1 && !preset.steppe) {
     throw new ValidationError(`Workflow ${preset.id} does not support steppe_scale`);
+  }
+  if (maskImage !== undefined) {
+    if (inputImages === undefined) {
+      throw new ValidationError("mask_image requires at least one input image");
+    }
+    if (preset.supportsMask !== true) {
+      throw new ValidationError(`Workflow ${preset.id} does not support mask_image`);
+    }
+    if (steppeScaleInput === 2 || steppeScaleInput === 4) {
+      throw new ValidationError("mask_image cannot be combined with steppe_scale");
+    }
   }
 
   const seed = readInteger(input.seed, "seed", 0, Number.MAX_SAFE_INTEGER) ?? randomSeed();
@@ -131,6 +152,7 @@ export function resolveParams(
     ...(length !== undefined ? { length } : {}),
     ...(fps !== undefined ? { fps } : {}),
     ...(inputImages !== undefined ? { inputImages } : {}),
+    ...(maskImage !== undefined ? { maskImage } : {}),
     ...(denoise !== undefined ? { denoise } : {}),
     ...(steppeScaleInput === 2 || steppeScaleInput === 4 ? { steppeScale: steppeScaleInput } : {}),
   };

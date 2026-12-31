@@ -28,7 +28,7 @@ function buildSystemPrompt(): string {
   const workflowList = workflows
     .map(
       (workflow) =>
-        `${workflow.id} (${workflow.name}; tags: ${workflow.tags.join(", ")}; max_input_images: ${workflow.max_input_images}; supports_denoise: ${workflow.supports_denoise}; steppe_scales: ${workflow.steppe_scales.join(", ") || "none"})`,
+        `${workflow.id} (${workflow.name}; tags: ${workflow.tags.join(", ")}; max_input_images: ${workflow.max_input_images}; supports_denoise: ${workflow.supports_denoise}; supports_mask: ${workflow.supports_mask}; steppe_scales: ${workflow.steppe_scales.join(", ") || "none"})`,
     )
     .join("; ");
   return [
@@ -38,7 +38,8 @@ function buildSystemPrompt(): string {
     `Workflows that accept reference images: ${edits.join(", ") || "none"}.`,
     "Call generate_image when the user asks to create an image or edit/reference an attached image. It waits until the generation finishes and returns the completed result.",
     "Use exact workflow ids from the list. When input_image_ids are supplied, choose an i2i workflow. Omit optional parameters unless the user asked for them.",
-    "Only use attachment ids that appear in the conversation as [Attached image id: ...]. Never invent ids.",
+    "Only use attachment ids that appear in the conversation as [Attached image id: ...] or [Mask image id: ...]. Never invent ids.",
+    "When the user supplies a [Mask image id: ...], pass it as mask_image_id with the source image in input_image_ids. Never include the mask id in input_image_ids, choose a workflow whose supports_mask is true, and never combine a mask with steppe_scale 2 or 4.",
     "denoise is ignored by reference-edit workflows; use resolution only when relevant.",
     "Set steppe_scale to 2 or 4 only when the user asks to upscale (including a 'Steppe upscale: N×' prompt note) and the chosen workflow lists steppe_scales; omit it otherwise.",
     "After generate_image completes, summarize the result (prompt, workflow, seed). If it fails, tell the user the error instead of claiming the image is finished.",

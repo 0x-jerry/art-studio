@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { UIMessage } from "ai";
+import { createMaskProviderMetadata } from "../../chat/maskAttachment";
 import { ALLOWED_CHAT_IMAGE_TYPES } from "../../chat/protocol";
 import {
   fetchChatConversation,
@@ -25,6 +26,8 @@ export interface ChatSessionProps {
   workflowMap: Map<string, Workflow>;
   configDisabled: boolean;
   onConversationChange: (conversation: ChatConversation) => void;
+  pendingAttachments?: ChatAttachmentRef[];
+  onPendingAttachmentsConsumed?: () => void;
 }
 
 function createMessageId(): string {
@@ -43,12 +46,15 @@ export function ChatSession({
   workflowMap,
   configDisabled,
   onConversationChange,
+  pendingAttachments = [],
+  onPendingAttachmentsConsumed,
 }: ChatSessionProps) {
   const [draft, setDraft] = useState("");
   const [ratio, setRatio] = useState<ChatAspectRatio | "">("");
   const [workflow, setWorkflow] = useState("");
   const [scale, setScale] = useState<number | "">("");
   const [attachments, setAttachments] = useState<ChatAttachmentRef[]>([]);
+  const [maskAttachmentId, setMaskAttachmentId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [starting, setStarting] = useState(false);
   const [attachmentError, setAttachmentError] = useState<string | null>(null);
@@ -63,6 +69,12 @@ export function ChatSession({
   useEffect(() => {
     return () => uploadController.current?.abort();
   }, []);
+
+  useEffect(() => {
+    if (pendingAttachments.length === 0) return;
+    setAttachments((current) => [...current, ...pendingAttachments].slice(-4));
+    onPendingAttachmentsConsumed?.();
+  }, [pendingAttachments, onPendingAttachmentsConsumed]);
 
   useEffect(() => {
     if (!conversation.streaming) return;
@@ -110,7 +122,7 @@ export function ChatSession({
         .map((item) => ({ id: item.id, name: item.name, steppe_scales: item.steppe_scales })),
     [workflowMap],
   );
-  const { generations } = useChatGenerations(generationIds);
+  const { generations, refresh: refreshGenerations } = useChatGenerations(generationIds);
 
   const lastMessage = messages[messages.length - 1];
   const lastMeta = lastMessage ? meta[lastMessage.id] : undefined;
@@ -165,6 +177,17 @@ export function ChatSession({
     [attachments.length, uploading, streaming, starting],
   );
 
+  function removeAttachment(id: string) {
+    setAttachments((current) => current.filter((attachment) => attachment.id !== id));
+    setMaskAttachmentId((current) => (current === id ? null : current));
+  }
+
+  function toggleMask(id: string) {
+    const attachment = attachments.find((item) => item.id === id);
+    if (!attachment || attachment.mime !== "image/png") return;
+    setMaskAttachmentId((current) => (current === id ? null : id));
+  }
+
   function changeWorkflow(next: string) {
     setWorkflow(next);
     if (scale === "") return;
@@ -187,11 +210,13 @@ export function ChatSession({
     });
     if (messageText) parts.push({ type: "text", text: messageText });
     for (const attachment of attachments) {
+      const isMask = attachment.id === maskAttachmentId && attachment.mime === "image/png";
       parts.push({
         type: "file",
         url: attachment.url,
         mediaType: attachment.mime,
         filename: attachment.name,
+        ...(isMask ? { providerMetadata: createMaskProviderMetadata() } : {}),
       });
     }
     const userMessage: UIMessage = { id: createMessageId(), role: "user", parts };
@@ -207,6 +232,7 @@ export function ChatSession({
       setWorkflow("");
       setScale("");
       setAttachments([]);
+      setMaskAttachmentId(null);
     } catch (caught) {
       setSendError(caught instanceof Error ? caught.message : "Failed to send message");
     } finally {
@@ -253,6 +279,7 @@ export function ChatSession({
           workflowName,
           tags,
           seed: image.seed ?? generation.seed + index,
+          supportsMask: workflow?.supports_mask ?? false,
         });
       });
     }
@@ -297,10 +324,10 @@ export function ChatSession({
         onSubmit={() => void submitMessage()}
         onStop={() => void stop()}
         attachments={attachments}
+        maskAttachmentId={maskAttachmentId}
         onAddFiles={(files) => void addFiles(files)}
-        onRemoveAttachment={(id) =>
-          setAttachments((current) => current.filter((attachment) => attachment.id !== id))
-        }
+        onRemoveAttachment={removeAttachment}
+        onToggleMask={toggleMask}
         ratio={ratio}
         onRatioChange={setRatio}
         workflow={workflow}
@@ -323,6 +350,8 @@ export function ChatSession({
           const item = lightboxItems[index];
           if (item) setPreview({ generationId: item.generation.id, filename: item.filename });
         }}
+        onGenerated={refreshGenerations}
+        showSendToChat
       />
     </>
   );

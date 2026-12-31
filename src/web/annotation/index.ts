@@ -1,4 +1,4 @@
-export type AnnotationTool = "pen" | "rectangle" | "ellipse" | "arrow" | "text" | "move";
+export type AnnotationTool = "pen" | "rectangle" | "ellipse" | "arrow" | "text" | "move" | "pan";
 
 export type Point = { x: number; y: number };
 

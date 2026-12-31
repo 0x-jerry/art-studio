@@ -22,6 +22,7 @@ export type GenerateParams = {
   cfg?: number;
   resolution?: number;
   inputImages?: string[];
+  maskImage?: string;
   denoise?: number;
   length?: number;
   fps?: number;
@@ -32,7 +33,7 @@ export type WorkflowBuildParams = Omit<GenerateParams, "batchSize">;
 
 export type WorkflowDefaults = Omit<
   GenerateParams,
-  "prompt" | "seed" | "inputImages" | "denoise" | "batchSize"
+  "prompt" | "seed" | "inputImages" | "maskImage" | "denoise" | "batchSize"
 > & {
   denoise?: number;
 };
@@ -48,6 +49,7 @@ export type WorkflowPreset = {
   tags: WorkflowTag[];
   maxInputImages: number;
   supportsDenoise?: boolean;
+  supportsMask?: boolean;
   i2iOutputSize?: "reference" | "requested";
   steppe?: SteppeSupport;
   defaults: WorkflowDefaultsSource;

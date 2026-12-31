@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { fetchOutputImageFile, uploadImageForChat } from "../chat/handoff";
 import { formatTime, generationDuration, isVideoFile, statusLabel } from "../generation";
 import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
 import type { Generation } from "../types";
@@ -14,6 +16,7 @@ export interface LightboxItem {
   workflowName: string;
   tags: string[];
   seed: number;
+  supportsMask?: boolean;
 }
 
 export interface LightboxProps {
@@ -21,19 +24,31 @@ export interface LightboxProps {
   index: number;
   onClose: () => void;
   onIndexChange: (index: number) => void;
+  onGenerated?: (generationId: string) => void;
+  showSendToChat?: boolean;
 }
 
 function originalImageUrl(url: string): string {
   return `${url}${url.includes("?") ? "&" : "?"}original=1`;
 }
 
-export function Lightbox({ items, index, onClose, onIndexChange }: LightboxProps) {
+export function Lightbox({
+  items,
+  index,
+  onClose,
+  onIndexChange,
+  onGenerated,
+  showSendToChat = false,
+}: LightboxProps) {
+  const navigate = useNavigate();
   const open = index >= 0 && index < items.length;
   const item = open ? items[index] : null;
   const generation = item?.generation ?? null;
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const [editing, setEditing] = useState(false);
+  const [sendingToChat, setSendingToChat] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
   const { copied: seedCopied, failed: seedFailed, copy: copySeed } = useCopyToClipboard();
   const {
     copied: filenameCopied,
@@ -49,6 +64,8 @@ export function Lightbox({ items, index, onClose, onIndexChange }: LightboxProps
 
   useEffect(() => {
     setEditing(false);
+    setSendingToChat(false);
+    setChatError(null);
   }, [item?.url, open]);
 
   useEffect(() => {
@@ -103,6 +120,21 @@ export function Lightbox({ items, index, onClose, onIndexChange }: LightboxProps
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [open, editing, index, items.length, onClose, onIndexChange]);
 
+  async function sendToChat() {
+    if (!item || sendingToChat || isVideoFile(item.filename)) return;
+    setSendingToChat(true);
+    setChatError(null);
+    try {
+      const file = await fetchOutputImageFile(item.url, item.filename);
+      const attachments = await uploadImageForChat(file);
+      navigate("/chat", { state: { chatAttachments: attachments } });
+      onClose();
+    } catch (caught) {
+      setChatError(caught instanceof Error ? caught.message : "Failed to send image to chat");
+      setSendingToChat(false);
+    }
+  }
+
   const params = generation?.params;
   const duration = generation ? generationDuration(generation) : "";
   const previousIndex = items.length > 0 ? (index - 1 + items.length) % items.length : 0;
@@ -144,6 +176,18 @@ export function Lightbox({ items, index, onClose, onIndexChange }: LightboxProps
                 >
                   <Icon name="edit" size={16} />
                   <span>Edit</span>
+                </button>
+              )}
+              {showSendToChat && !isVideoFile(item.filename) && (
+                <button
+                  className="button button-small button-lightbox-ghost"
+                  type="button"
+                  title="Send image to chat"
+                  disabled={sendingToChat}
+                  onClick={() => void sendToChat()}
+                >
+                  <Icon name="chat" size={16} />
+                  <span>{sendingToChat ? "Sending..." : "Send to chat"}</span>
                 </button>
               )}
               <a
@@ -254,6 +298,12 @@ export function Lightbox({ items, index, onClose, onIndexChange }: LightboxProps
                 </span>
               </div>
 
+              {chatError && (
+                <p className="details-error" role="alert">
+                  {chatError}
+                </p>
+              )}
+
               {item.tags.length > 0 && (
                 <div className="workflow-tags">
                   {item.tags.map((tag) => (
@@ -313,6 +363,12 @@ export function Lightbox({ items, index, onClose, onIndexChange }: LightboxProps
                   <span className="stat-label">Workflow</span>
                   <span className="stat-value">{item.workflowName}</span>
                 </div>
+                {params.mask_image && (
+                  <div className="stat">
+                    <span className="stat-label">Edit</span>
+                    <span className="stat-value">Masked edit</span>
+                  </div>
+                )}
                 {params.cfg !== undefined && (
                   <div className="stat">
                     <span className="stat-label">CFG</span>
@@ -421,6 +477,18 @@ export function Lightbox({ items, index, onClose, onIndexChange }: LightboxProps
         <ImageEditDialog
           src={originalImageUrl(item.url)}
           filename={item.filename}
+          workflowId={item.generation.workflow}
+          maskSupported={item.supportsMask === true}
+          showSendToChat={showSendToChat}
+          onGenerated={onGenerated}
+          onSentToChat={
+            showSendToChat
+              ? () => {
+                  setEditing(false);
+                  onClose();
+                }
+              : undefined
+          }
           onClose={() => setEditing(false)}
         />
       )}

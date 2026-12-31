@@ -6,6 +6,7 @@ import type { GenerationState } from "../hooks/useChatGenerations";
 import type { Workflow } from "../types";
 import {
   isGenerateImageToolPart,
+  isMaskFilePart,
   isReadImageToolPart,
   isSafeAttachmentUrl,
   toolOutputError,
@@ -83,24 +84,29 @@ function ReadImagePreview({ url, onOpen }: { url: string; onOpen: () => void }) 
 
 function AttachmentThumb({ part }: { part: ChatFilePart }) {
   const [broken, setBroken] = useState(false);
+  const isMask = isMaskFilePart(part);
   if (!isSafeAttachmentUrl(part.url) || broken) {
     return (
-      <span className="chat-attachment-broken">
+      <span className={`chat-attachment-broken${isMask ? " is-mask" : ""}`}>
         <span>{part.filename ?? "Image"}</span>
         <span>Unavailable</span>
+        {isMask && <span className="chat-mask-badge">Mask</span>}
       </span>
     );
   }
   return (
-    <a
-      className="chat-message-attachment"
-      href={part.url}
-      target="_blank"
-      rel="noreferrer"
-      title={part.filename ?? "Open attachment"}
-    >
-      <img src={part.url} alt={part.filename ?? "Attached image"} onError={() => setBroken(true)} />
-    </a>
+    <span className={`chat-message-attachment-wrap${isMask ? " is-mask" : ""}`}>
+      <a
+        className="chat-message-attachment"
+        href={part.url}
+        target="_blank"
+        rel="noreferrer"
+        title={part.filename ?? "Open attachment"}
+      >
+        <img src={part.url} alt={part.filename ?? "Attached image"} onError={() => setBroken(true)} />
+      </a>
+      {isMask && <span className="chat-mask-badge">Mask</span>}
+    </span>
   );
 }
 

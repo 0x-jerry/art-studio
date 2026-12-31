@@ -19,7 +19,10 @@ import {
 } from "../annotation";
 import { useAnnotationSelection } from "../hooks/useAnnotationSelection";
 import { AnnotationContextMenu } from "./AnnotationContextMenu";
+import { CanvasZoomControls } from "./CanvasZoomControls";
 import { TextAnnotationEditor, type TextEditorDraft } from "./TextAnnotationEditor";
+import { useCanvasImage } from "./useCanvasImage";
+import { CANVAS_ZOOM_STEP, canvasRenderScale, useCanvasView } from "./useCanvasView";
 
 export interface AnnotationCanvasProps {
   src: string;
@@ -53,71 +56,27 @@ export function AnnotationCanvas({
     original: Annotation;
     moved: boolean;
   } | null>(null);
-  const onImageLoadRef = useRef(onImageLoad);
-  onImageLoadRef.current = onImageLoad;
-
-  const [image, setImage] = useState<HTMLImageElement | null>(null);
-  const [display, setDisplay] = useState({ width: 0, height: 0 });
+  const { image, display } = useCanvasImage(src, stageRef, onImageLoad);
   const [draft, setDraft] = useState<Annotation | null>(null);
   const [editor, setEditor] = useState<TextEditorDraft | null>(null);
   const [hovered, setHovered] = useState(false);
+  const { view, zoomBy, resetView, panning, beginPan, movePan, endPan } = useCanvasView(
+    stageRef,
+    src,
+  );
   const selection = useAnnotationSelection(annotations, onChange, editor !== null);
 
   useEffect(() => {
-    let cancelled = false;
-    const next = new Image();
-    next.onload = () => {
-      if (cancelled) return;
-      setImage(next);
-      onImageLoadRef.current(next);
-    };
-    next.onerror = () => {
-      if (cancelled) return;
-      setImage(null);
-      onImageLoadRef.current(null);
-    };
-    next.src = src;
-    return () => {
-      cancelled = true;
-      next.onload = null;
-      next.onerror = null;
-      onImageLoadRef.current(null);
-    };
+    activePointer.current = null;
+    moveRef.current = null;
   }, [src]);
-
-  useEffect(() => {
-    const stage = stageRef.current;
-    if (!image || !stage) return;
-    const update = () => {
-      const rect = stage.getBoundingClientRect();
-      const style = getComputedStyle(stage);
-      const availableWidth =
-        rect.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      const availableHeight =
-        rect.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      if (availableWidth <= 0 || availableHeight <= 0) return;
-      const scale = Math.min(
-        availableWidth / image.naturalWidth,
-        availableHeight / image.naturalHeight,
-      );
-      const width = Math.max(1, Math.floor(image.naturalWidth * scale));
-      const height = Math.max(1, Math.floor(image.naturalHeight * scale));
-      setDisplay((current) =>
-        current.width === width && current.height === height ? current : { width, height },
-      );
-    };
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(stage);
-    return () => observer.disconnect();
-  }, [image]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || !image || display.width === 0) return;
-    const dpr = window.devicePixelRatio || 1;
-    const pixelWidth = Math.round(display.width * dpr);
-    const pixelHeight = Math.round(display.height * dpr);
+    const pixelScale = canvasRenderScale(display, view.zoom);
+    const pixelWidth = Math.round(display.width * pixelScale);
+    const pixelHeight = Math.round(display.height * pixelScale);
     if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
       canvas.width = pixelWidth;
       canvas.height = pixelHeight;
@@ -126,7 +85,7 @@ export function AnnotationCanvas({
     canvas.style.height = `${display.height}px`;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0);
     ctx.clearRect(0, 0, display.width, display.height);
     ctx.drawImage(image, 0, 0, display.width, display.height);
     const movingIndex = moveRef.current?.index ?? -1;
@@ -144,7 +103,7 @@ export function AnnotationCanvas({
     } else if (selectedIndex !== null && annotations[selectedIndex] && !editor) {
       drawSelectionBox(ctx, annotations[selectedIndex], display.width, display.height, accent);
     }
-  }, [image, display, annotations, draft, editor, selection.selectedIndex]);
+  }, [image, display, annotations, draft, editor, selection.selectedIndex, view.zoom]);
 
   function updateDraft(next: Annotation | null) {
     draftRef.current = next;
@@ -207,13 +166,21 @@ export function AnnotationCanvas({
   }
 
   function onPointerDown(event: ReactPointerEvent<HTMLCanvasElement>) {
-    if (event.button !== 0 || !image || display.width === 0) return;
+    if (!image || display.width === 0) return;
     if (editorRef.current) {
       event.preventDefault();
       commitEditor();
+      if (tool !== "pan" && event.button !== 1) return;
+    }
+    if (tool === "pan" || event.button === 1) {
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      beginPan(event.pointerId, event.clientX, event.clientY, view.pan.x, view.pan.y);
       return;
     }
-    const point = pointFromEvent(event, event.currentTarget.getBoundingClientRect());
+    if (event.button !== 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const point = pointFromEvent(event, rect);
 
     if (tool === "move") {
       const ctx = canvasRef.current?.getContext("2d");
@@ -246,14 +213,14 @@ export function AnnotationCanvas({
           }
         }
       }
-      startEditor(null, point, color, Math.max(16, strokeWidth * 3) / display.width, "");
+      startEditor(null, point, color, Math.max(16, strokeWidth * 3) / rect.width, "");
       return;
     }
 
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     activePointer.current = event.pointerId;
-    const width = strokeWidth / display.width;
+    const width = strokeWidth / rect.width;
     const next: Annotation =
       tool === "pen"
         ? { kind: "pen", color, width, points: [point] }
@@ -279,6 +246,10 @@ export function AnnotationCanvas({
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (movePan(event.pointerId, event.clientX, event.clientY)) {
+      event.preventDefault();
+      return;
+    }
     const point = pointFromEvent(event, event.currentTarget.getBoundingClientRect());
     if (activePointer.current !== event.pointerId) {
       if (tool === "move" && image && display.width > 0) {
@@ -307,6 +278,12 @@ export function AnnotationCanvas({
   }
 
   function finishPointer(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (endPan(event.pointerId)) {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      return;
+    }
     if (activePointer.current !== event.pointerId) return;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -324,17 +301,24 @@ export function AnnotationCanvas({
     }
     if (!current || current.kind === "text") return;
 
+    const rect = event.currentTarget.getBoundingClientRect();
     const meaningful =
       current.kind === "pen"
         ? current.points.length > 0
         : Math.hypot(
-            (current.end.x - current.start.x) * display.width,
-            (current.end.y - current.start.y) * display.height,
+            (current.end.x - current.start.x) * rect.width,
+            (current.end.y - current.start.y) * rect.height,
           ) > 2;
     if (meaningful) onChange([...annotations, current]);
   }
 
   function cancelPointer(event: ReactPointerEvent<HTMLCanvasElement>) {
+    if (endPan(event.pointerId)) {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      return;
+    }
     if (activePointer.current !== event.pointerId) return;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
@@ -349,7 +333,11 @@ export function AnnotationCanvas({
     <div ref={stageRef} className="image-edit-stage">
       <div
         className="image-edit-canvas-wrap"
-        style={{ width: display.width || undefined, height: display.height || undefined }}
+        style={{
+          width: display.width || undefined,
+          height: display.height || undefined,
+          transform: `translate(${view.pan.x}px, ${view.pan.y}px) scale(${view.zoom})`,
+        }}
       >
         <canvas
           ref={canvasRef}
@@ -358,15 +346,19 @@ export function AnnotationCanvas({
           aria-label={alt}
           style={{
             cursor:
-              activePointer.current !== null
-                ? "grabbing"
-                : tool === "move"
-                  ? hovered
-                    ? "grab"
-                    : "default"
-                  : tool === "text"
-                    ? "text"
-                    : "crosshair",
+              tool === "pan"
+                ? panning
+                  ? "grabbing"
+                  : "grab"
+                : activePointer.current !== null
+                  ? "grabbing"
+                  : tool === "move"
+                    ? hovered
+                      ? "grab"
+                      : "default"
+                    : tool === "text"
+                      ? "text"
+                      : "crosshair",
           }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -386,6 +378,12 @@ export function AnnotationCanvas({
           />
         )}
       </div>
+      <CanvasZoomControls
+        zoom={view.zoom}
+        onZoomOut={() => zoomBy(1 / CANVAS_ZOOM_STEP)}
+        onZoomIn={() => zoomBy(CANVAS_ZOOM_STEP)}
+        onReset={resetView}
+      />
       {selection.menu && selection.selectedIndex !== null && (
         <AnnotationContextMenu
           x={selection.menu.x}

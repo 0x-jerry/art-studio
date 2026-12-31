@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { sanitizeMaskProviderMetadata } from "./maskAttachment";
 import {
   ALLOWED_CHAT_IMAGE_TYPES,
   MAX_REASONING_CHARS,
@@ -55,6 +56,9 @@ function sanitizePart(raw: unknown, role: "user" | "assistant"): UIMessage["part
     if (role !== "user") return null;
     if (typeof raw.mediaType !== "string" || !ALLOWED_CHAT_IMAGE_TYPES.has(raw.mediaType)) return null;
     if (typeof raw.url !== "string" || !isSafeAttachmentUrl(raw.url)) return null;
+    const metadata = sanitizeMaskProviderMetadata(raw.providerMetadata);
+    if (!metadata.valid) return null;
+    if (metadata.providerMetadata && raw.mediaType !== "image/png") return null;
     const filename =
       typeof raw.filename === "string" && raw.filename.length > 0
         ? raw.filename.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 200)
@@ -64,6 +68,7 @@ function sanitizePart(raw: unknown, role: "user" | "assistant"): UIMessage["part
       mediaType: raw.mediaType,
       url: raw.url,
       ...(filename ? { filename } : {}),
+      ...(metadata.providerMetadata ? { providerMetadata: metadata.providerMetadata } : {}),
     };
   }
   if (raw.type === "step-start") {

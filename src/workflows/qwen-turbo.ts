@@ -1,3 +1,4 @@
+import { addMaskCanvas, addMaskedComposite, addMaskedLatent } from "./mask";
 import { buildSteppeOutput } from "./steppe";
 import type { WorkflowPreset } from "./types";
 
@@ -13,6 +14,7 @@ export const qwenTurbo: WorkflowPreset = {
   tags: ["t2i", "i2i"],
   maxInputImages: 16,
   supportsDenoise: false,
+  supportsMask: true,
   i2iOutputSize: "reference",
   steppe,
   defaults: {
@@ -28,26 +30,67 @@ export const qwenTurbo: WorkflowPreset = {
   build(params) {
     const inputImages = params.inputImages ?? [];
     const hasInputImages = inputImages.length > 0;
-    const latentRef: [string, number] = hasInputImages ? ["10", 0] : ["4", 0];
-    const finalNodes = params.steppeScale
-      ? buildSteppeOutput({
-          seed: params.seed,
-          latent: ["5", 0],
-          scale: params.steppeScale,
-          translator: steppe.translator,
-          alpha: steppe.alpha,
-          filenamePrefix: params.filenamePrefix,
+    const mask =
+      params.maskImage && hasInputImages
+        ? addMaskCanvas({
+            source: ["img1", 0],
+            sourceAlpha: ["img1", 1],
+            maskImage: params.maskImage,
+            width: params.width,
+            height: params.height,
+          })
+        : null;
+    const sourceRefs: [string, number][] = inputImages.map((_, index) =>
+      mask && index === 0 ? mask.sourceCanvas : [`img${index + 1}`, 0],
+    );
+    const latentRef: [string, number] = mask
+      ? addMaskedLatent({
+          nodes: mask.nodes,
+          sourceCanvas: mask.sourceCanvas,
+          mask: mask.mask,
+          vae: ["6", 0],
         })
-      : {
+      : hasInputImages
+        ? ["10", 0]
+        : ["4", 0];
+    const finalNodes = mask
+      ? {
           "7": {
             class_type: "VAEDecode",
             inputs: { samples: ["5", 0], vae: ["6", 0] },
           },
           "8": {
             class_type: "SaveImage",
-            inputs: { filename_prefix: params.filenamePrefix, images: ["7", 0] },
+            inputs: {
+              filename_prefix: params.filenamePrefix,
+              images: addMaskedComposite({
+                nodes: mask.nodes,
+                sourceCanvas: mask.compositeSource,
+                generated: ["7", 0],
+                mask: mask.mask,
+              }),
+            },
           },
-        };
+        }
+      : params.steppeScale
+        ? buildSteppeOutput({
+            seed: params.seed,
+            latent: ["5", 0],
+            scale: params.steppeScale,
+            translator: steppe.translator,
+            alpha: steppe.alpha,
+            filenamePrefix: params.filenamePrefix,
+          })
+        : {
+            "7": {
+              class_type: "VAEDecode",
+              inputs: { samples: ["5", 0], vae: ["6", 0] },
+            },
+            "8": {
+              class_type: "SaveImage",
+              inputs: { filename_prefix: params.filenamePrefix, images: ["7", 0] },
+            },
+          };
     return {
       "1": {
         class_type: "UnetLoaderGGUFDynamicVRAM",
@@ -65,18 +108,19 @@ export const qwenTurbo: WorkflowPreset = {
             ]),
           )
         : {}),
+      ...(mask ? mask.nodes : {}),
       "3": {
         class_type: "TextEncodeQwenImage21",
         inputs: {
           prompt: params.prompt,
           negative_prompt: params.negativePrompt,
-          resolution: params.resolution ?? 1024,
+          resolution: mask ? 0 : (params.resolution ?? 1024),
           clip: ["2", 0],
           ...(hasInputImages
             ? {
                 vae: ["6", 0],
                 ...Object.fromEntries(
-                  inputImages.map((_, index) => [`images.image_${index + 1}`, [`img${index + 1}`, 0]]),
+                  inputImages.map((_, index) => [`images.image_${index + 1}`, sourceRefs[index]]),
                 ),
               }
             : {}),

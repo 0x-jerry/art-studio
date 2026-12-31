@@ -8,6 +8,7 @@ import { ChatAttachmentError, resolveChatImage } from "./attachments";
 import { getLlmConfig, llmConfigStatus } from "./config";
 import { isValidConversationId, type ChatConversation } from "./conversations";
 import { createGenerationLimiter, createImageTool, type ImageToolAttachment } from "./imageTool";
+import { hasMaskRole } from "./maskAttachment";
 import { createReadImageTool } from "./readImageTool";
 import {
   ChatValidationError,
@@ -32,12 +33,52 @@ export function chatConfig() {
   return llmConfigStatus();
 }
 
-function addAttachmentText(parts: UIMessage["parts"], ids: string[]) {
-  if (ids.length === 0) return;
+export function addAttachmentText(
+  parts: UIMessage["parts"],
+  entries: Array<{ id: string; isMask: boolean }>,
+) {
+  if (entries.length === 0) return;
   parts.push({
     type: "text",
-    text: ids.map((id) => `[Attached image id: ${id}]`).join("\n"),
+    text: entries
+      .map(({ id, isMask }) => `[${isMask ? "Mask" : "Attached"} image id: ${id}]`)
+      .join("\n"),
   });
+}
+
+export function buildModelMessagesInput(
+  messages: UIMessage[],
+  attachments: Map<string, ImageToolAttachment>,
+): Array<Omit<UIMessage, "id">> {
+  const modelMessagesInput: Array<Omit<UIMessage, "id">> = [];
+  for (const message of messages) {
+    const parts: UIMessage["parts"] = [];
+    const included: Array<{ id: string; isMask: boolean }> = [];
+    for (const part of message.parts) {
+      if (part.type === "text") {
+        parts.push(part);
+      } else if (part.type === "file") {
+        const id = attachmentIdFromUrl(part.url);
+        const attachment = id ? attachments.get(id) : undefined;
+        if (attachment) {
+          const { providerMetadata: _metadata, ...filePart } = part;
+          parts.push({ ...filePart, url: attachment.dataUrl });
+          included.push({ id: id!, isMask: hasMaskRole(part) });
+        }
+      } else if (
+        (part.type === "tool-generate_image" || part.type === "tool-read_image") &&
+        (part.state === "output-available" || part.state === "output-error") &&
+        (part as { preliminary?: boolean }).preliminary !== true
+      ) {
+        parts.push(part);
+      }
+    }
+    if (message.role === "user") addAttachmentText(parts, included);
+    if (parts.length > 0) {
+      modelMessagesInput.push({ role: message.role, parts });
+    }
+  }
+  return modelMessagesInput;
 }
 
 export async function prepareChatTurn(body: unknown): Promise<PreparedChatTurn> {
@@ -57,7 +98,13 @@ export async function prepareChatTurn(body: unknown): Promise<PreparedChatTurn> 
     for (const part of message.parts) {
       if (part.type !== "file") continue;
       const id = attachmentIdFromUrl(part.url);
-      if (!id || attachments.has(id)) continue;
+      if (!id) continue;
+      const isMask = hasMaskRole(part);
+      const existing = attachments.get(id);
+      if (existing) {
+        if (isMask) existing.isMask = true;
+        continue;
+      }
       if (attachments.size >= MAX_UNIQUE_ATTACHMENTS) continue;
       try {
         const resolved = await resolveChatImage(id);
@@ -72,6 +119,7 @@ export async function prepareChatTurn(body: unknown): Promise<PreparedChatTurn> 
           dataUrl: resolved.dataUrl,
           mime: resolved.mime,
           size: resolved.size,
+          ...(isMask ? { isMask: true } : {}),
         });
       } catch (error) {
         if (error instanceof ChatHttpError) throw error;
@@ -85,34 +133,7 @@ export async function prepareChatTurn(body: unknown): Promise<PreparedChatTurn> 
     }
   }
 
-  const modelMessagesInput: Array<Omit<UIMessage, "id">> = [];
-  for (const message of messages) {
-    const parts: UIMessage["parts"] = [];
-    const includedIds: string[] = [];
-    for (const part of message.parts) {
-      if (part.type === "text") {
-        parts.push(part);
-      } else if (part.type === "file") {
-        const id = attachmentIdFromUrl(part.url);
-        const attachment = id ? attachments.get(id) : undefined;
-        if (attachment) {
-          parts.push({ ...part, url: attachment.dataUrl });
-          includedIds.push(id!);
-        }
-      } else if (
-        (part.type === "tool-generate_image" || part.type === "tool-read_image") &&
-        (part.state === "output-available" || part.state === "output-error") &&
-        (part as { preliminary?: boolean }).preliminary !== true
-      ) {
-        parts.push(part);
-      }
-    }
-    if (message.role === "user") addAttachmentText(parts, includedIds);
-    if (parts.length > 0) {
-      modelMessagesInput.push({ role: message.role, parts });
-    }
-  }
-
+  const modelMessagesInput = buildModelMessagesInput(messages, attachments);
   const tools = {
     generate_image: createImageTool({
       attachments,

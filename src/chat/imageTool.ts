@@ -7,7 +7,7 @@ import { MAX_GENERATIONS_PER_TURN, MAX_TOOL_BATCH_SIZE } from "./protocol";
 
 type WorkflowSummary = ReturnType<typeof listWorkflows>[number];
 
-export type ImageToolAttachment = { dataUrl: string; mime: string; size: number };
+export type ImageToolAttachment = { dataUrl: string; mime: string; size: number; isMask?: boolean };
 
 export type GenerationLimiter = {
   tryReserve: () => boolean;
@@ -92,10 +92,11 @@ export const imageToolInputSchema = z.object({
   denoise: z.number().min(0.01).max(1).optional(),
   steppe_scale: z.union([z.literal(1), z.literal(2), z.literal(4)]).optional(),
   input_image_ids: z.array(z.string()).max(4).optional(),
+  mask_image_id: z.string().min(1).max(200).optional(),
 });
 
 export const IMAGE_TOOL_DESCRIPTION =
-  "Generate an image or reference-based image edit, waiting until the generation finishes. Returns the final generation id and status. Use workflow ids from the available workflows in the conversation. Pass input_image_ids only with attachment ids listed in the conversation; those images are sent as input_images. Use an i2i workflow when supplying input_image_ids. denoise is ignored by reference-edit workflows. Set steppe_scale to 2 or 4 to upscale the result with Steppe on workflows that list steppe_scales; 1 or omitted is off.";
+  "Generate an image or reference-based image edit, waiting until the generation finishes. Returns the final generation id and status. Use workflow ids from the available workflows in the conversation. Pass input_image_ids only with attachment ids listed in the conversation as [Attached image id: ...]; those images are sent as input_images. Use an i2i workflow when supplying input_image_ids. Pass a mask attachment listed as [Mask image id: ...] as mask_image_id together with the source in input_image_ids; never put the mask id in input_image_ids, choose a workflow with supports_mask true, and never combine a mask with steppe_scale 2 or 4. denoise is ignored by reference-edit workflows and mask edits. Set steppe_scale to 2 or 4 to upscale the result with Steppe on workflows that list steppe_scales; 1 or omitted is off.";
 
 type ToolInput = z.infer<typeof imageToolInputSchema>;
 
@@ -215,8 +216,54 @@ export async function* streamImageTool(
     inputImages = inputIds.map((id) => context.attachments.get(id)!.dataUrl);
   }
 
+  const maskId = args.mask_image_id;
+  let maskAttachment: ImageToolAttachment | undefined;
+  if (maskId !== undefined) {
+    if (!workflow.supports_mask) {
+      yield { ok: false, error: `Workflow ${workflow.id} does not support mask edits` };
+      return;
+    }
+    if (inputIds.length === 0) {
+      yield { ok: false, error: "mask_image_id requires at least one source in input_image_ids" };
+      return;
+    }
+    if (inputIds.includes(maskId)) {
+      yield { ok: false, error: "mask_image_id must not also appear in input_image_ids" };
+      return;
+    }
+    maskAttachment = context.attachments.get(maskId);
+    if (!maskAttachment) {
+      yield { ok: false, error: `Unknown mask attachment id: ${maskId}` };
+      return;
+    }
+    if (!maskAttachment.isMask) {
+      yield { ok: false, error: `Attachment ${maskId} is not marked as a mask` };
+      return;
+    }
+    if (maskAttachment.mime !== "image/png") {
+      yield { ok: false, error: "mask_image_id must reference a PNG image" };
+      return;
+    }
+  }
+
+  const markedMaskSource = inputIds.find((id) => context.attachments.get(id)?.isMask);
+  if (markedMaskSource) {
+    yield {
+      ok: false,
+      error:
+        markedMaskSource === maskId
+          ? "mask_image_id must not also appear in input_image_ids"
+          : `Attachment ${markedMaskSource} is marked as a mask and cannot be used in input_image_ids`,
+    };
+    return;
+  }
+
   if (args.steppe_scale !== undefined && args.steppe_scale > 1 && workflow.steppe_scales.length === 0) {
     yield { ok: false, error: `Workflow ${workflow.id} does not support steppe_scale` };
+    return;
+  }
+  if (maskId !== undefined && args.steppe_scale !== undefined && args.steppe_scale > 1) {
+    yield { ok: false, error: "Mask edits cannot be combined with steppe_scale above 1" };
     return;
   }
 
@@ -243,6 +290,7 @@ export async function* streamImageTool(
           ...(args.denoise !== undefined ? { denoise: args.denoise } : {}),
         }
       : {}),
+    ...(maskAttachment ? { mask_image: maskAttachment.dataUrl } : {}),
   };
 
   let submitted: Generation;

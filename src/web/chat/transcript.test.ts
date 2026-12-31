@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { UIMessage } from "ai";
+import { createMaskProviderMetadata } from "../../chat/maskAttachment";
 import { sanitizeTranscript } from "../../chat/transcript";
 import { loadTranscript, saveTranscript } from "./transcript";
 
@@ -184,4 +185,40 @@ test("drops unsafe file URLs and keeps valid tool parts", () => {
   expect(loaded.messages[1].parts).toHaveLength(2);
   expect(loaded.meta.a1).toEqual({ status: "error", error: "boom" });
   expect(store.get("artstudio-chat-v1")).not.toContain("data:image");
+});
+
+test("preserves the mask marker across transcript sanitization", () => {
+  const transcript = sanitizeTranscript({
+    messages: [
+      {
+        id: "u1",
+        role: "user",
+        parts: [
+          {
+            type: "file",
+            mediaType: "image/png",
+            url: `/api/chat/images/${IMAGE_ID}`,
+            filename: "mask.png",
+            providerMetadata: { ...createMaskProviderMetadata(), extra: "drop" },
+          },
+          {
+            type: "file",
+            mediaType: "image/jpeg",
+            url: `/api/chat/images/${IMAGE_ID.replace(".png", ".jpg")}`,
+            providerMetadata: createMaskProviderMetadata(),
+          },
+          {
+            type: "file",
+            mediaType: "image/png",
+            url: `/api/chat/images/${IMAGE_ID}`,
+            providerMetadata: { artstudio: { role: "mask", extra: true } },
+          },
+        ],
+      },
+    ],
+  });
+  expect(transcript.messages[0].parts).toHaveLength(1);
+  expect((transcript.messages[0].parts[0] as { providerMetadata?: unknown }).providerMetadata).toEqual(
+    createMaskProviderMetadata(),
+  );
 });

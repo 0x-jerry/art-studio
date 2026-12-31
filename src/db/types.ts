@@ -14,6 +14,7 @@ export type GenerationParams = {
   fps?: number;
   steppe_scale?: number;
   input_images?: string[];
+  mask_image?: string;
   denoise?: number;
 };
 

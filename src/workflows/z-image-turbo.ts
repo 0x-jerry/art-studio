@@ -1,3 +1,5 @@
+import type { ComfyNode } from "../comfyui/client";
+import { addMaskCanvas, addMaskedComposite, addMaskedLatent } from "./mask";
 import { buildSteppeOutput } from "./steppe";
 import type { WorkflowPreset } from "./types";
 
@@ -12,6 +14,7 @@ export const zImageTurbo: WorkflowPreset = {
   description: "Quick anime and illustration drafts. Default run: ~17s warm / ~70s cold on RTX 3060. Image edits use denoise and the requested width/height. Optional Steppe 2×/4× upscaling via steppe_scale; first run downloads models and 4× is memory-heavy.",
   tags: ["t2i", "i2i"],
   maxInputImages: 1,
+  supportsMask: true,
   steppe,
   defaults: {
     width: 960,
@@ -24,25 +27,94 @@ export const zImageTurbo: WorkflowPreset = {
   },
   build(params) {
     const inputImage = params.inputImages?.[0];
-    const finalNodes = params.steppeScale
-      ? buildSteppeOutput({
-          seed: params.seed,
-          latent: ["7", 0],
-          scale: params.steppeScale,
-          translator: steppe.translator,
-          alpha: steppe.alpha,
-          filenamePrefix: params.filenamePrefix,
-        })
-      : {
+    const mask =
+      params.maskImage && inputImage
+        ? addMaskCanvas({
+            source: ["11", 0],
+            sourceAlpha: ["11", 1],
+            maskImage: params.maskImage,
+            width: params.width,
+            height: params.height,
+          })
+        : null;
+    const inputNodes: Record<string, ComfyNode> = {};
+    let latentRef: [string, number];
+    if (inputImage) {
+      inputNodes["11"] = { class_type: "LoadImage", inputs: { image: inputImage } };
+      if (mask) {
+        Object.assign(inputNodes, mask.nodes);
+        latentRef = addMaskedLatent({
+          nodes: inputNodes,
+          sourceCanvas: mask.sourceCanvas,
+          mask: mask.mask,
+          vae: ["8", 0],
+        });
+      } else {
+        inputNodes["12"] = {
+          class_type: "ResizeAndPadImage",
+          inputs: {
+            image: ["11", 0],
+            target_width: params.width,
+            target_height: params.height,
+            padding_color: "black",
+            interpolation: "lanczos",
+          },
+        };
+        inputNodes["13"] = {
+          class_type: "VAEEncode",
+          inputs: { pixels: ["12", 0], vae: ["8", 0] },
+        };
+        inputNodes["14"] = {
+          class_type: "RepeatLatentBatch",
+          inputs: { samples: ["13", 0], amount: 1 },
+        };
+        latentRef = ["14", 0];
+      }
+    } else {
+      inputNodes["5"] = {
+        class_type: "EmptySD3LatentImage",
+        inputs: { width: params.width, height: params.height, batch_size: 1 },
+      };
+      latentRef = ["5", 0];
+    }
+    const finalNodes = mask
+      ? {
           "9": {
             class_type: "VAEDecode",
             inputs: { samples: ["7", 0], vae: ["8", 0] },
           },
           "10": {
             class_type: "SaveImage",
-            inputs: { filename_prefix: params.filenamePrefix, images: ["9", 0] },
+            inputs: {
+              filename_prefix: params.filenamePrefix,
+              images: addMaskedComposite({
+                nodes: inputNodes,
+                sourceCanvas: mask.compositeSource,
+                generated: ["9", 0],
+                mask: mask.mask,
+              }),
+            },
           },
-        };
+        }
+      : params.steppeScale
+        ? buildSteppeOutput({
+            seed: params.seed,
+            latent: ["7", 0],
+            scale: params.steppeScale,
+            translator: steppe.translator,
+            alpha: steppe.alpha,
+            filenamePrefix: params.filenamePrefix,
+          })
+        : {
+            "9": {
+              class_type: "VAEDecode",
+              inputs: { samples: ["7", 0], vae: ["8", 0] },
+            },
+            "10": {
+              class_type: "SaveImage",
+              inputs: { filename_prefix: params.filenamePrefix, images: ["9", 0] },
+            },
+          };
     return {
       "1": {
         class_type: "UnetLoaderGGUF",
@@ -60,37 +132,7 @@ export const zImageTurbo: WorkflowPreset = {
         class_type: "CLIPTextEncode",
         inputs: { text: params.negativePrompt, clip: ["2", 0] },
       },
-      ...(inputImage
-        ? {
-            "11": {
-              class_type: "LoadImage",
-              inputs: { image: inputImage },
-            },
-            "12": {
-              class_type: "ResizeAndPadImage",
-              inputs: {
-                image: ["11", 0],
-                target_width: params.width,
-                target_height: params.height,
-                padding_color: "black",
-                interpolation: "lanczos",
-              },
-            },
-            "13": {
-              class_type: "VAEEncode",
-              inputs: { pixels: ["12", 0], vae: ["8", 0] },
-            },
-            "14": {
-              class_type: "RepeatLatentBatch",
-              inputs: { samples: ["13", 0], amount: 1 },
-            },
-          }
-        : {
-            "5": {
-              class_type: "EmptySD3LatentImage",
-              inputs: { width: params.width, height: params.height, batch_size: 1 },
-            },
-          }),
+      ...inputNodes,
       "6": {
         class_type: "ModelSamplingAuraFlow",
         inputs: { model: ["1", 0], shift: 3.0, sampling: "flow" },
@@ -103,11 +145,11 @@ export const zImageTurbo: WorkflowPreset = {
           cfg: params.cfg ?? 1.0,
           sampler_name: "euler",
           scheduler: "simple",
-          denoise: inputImage ? (params.denoise ?? 0.75) : 1.0,
+          denoise: mask ? 1.0 : inputImage ? (params.denoise ?? 0.75) : 1.0,
           model: ["6", 0],
           positive: ["3", 0],
           negative: ["4", 0],
-          latent_image: inputImage ? ["14", 0] : ["5", 0],
+          latent_image: latentRef,
         },
       },
       "8": {

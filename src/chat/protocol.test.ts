@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { createMaskProviderMetadata } from "./maskAttachment";
 import {
   ChatValidationError,
   MAX_MESSAGE_CHARS,
@@ -214,4 +215,99 @@ test("rejects unknown tool parts and more than eight unique attachments", () => 
     }),
   ).toThrow(ChatValidationError);
   expect(attachmentIdFromUrl(`/api/chat/images/${IMAGE_ID_2}`)).toBe(IMAGE_ID_2);
+});
+
+test("preserves only the narrow mask marker on PNG file parts", () => {
+  const parsed = parseChatRequest({
+    messages: [
+      userMessage([
+        {
+          type: "file",
+          mediaType: "image/png",
+          url: `/api/chat/images/${IMAGE_ID}`,
+          providerMetadata: { artstudio: { role: "mask" }, other: { keep: false } },
+        },
+      ]),
+    ],
+  });
+  const part = parsed.messages[0].parts[0] as { providerMetadata?: unknown };
+  expect(part.providerMetadata).toEqual(createMaskProviderMetadata());
+});
+
+test("rejects malformed, non-PNG and duplicate mask markers", () => {
+  const file = (extra: Record<string, unknown> = {}) => ({
+    type: "file",
+    mediaType: "image/png",
+    url: `/api/chat/images/${IMAGE_ID}`,
+    ...extra,
+  });
+  expect(() =>
+    parseChatRequest({ messages: [userMessage([file({ providerMetadata: "bad" })])] }),
+  ).toThrow(ChatValidationError);
+  expect(() =>
+    parseChatRequest({
+      messages: [userMessage([file({ providerMetadata: { artstudio: { role: "source" } } })])],
+    }),
+  ).toThrow(ChatValidationError);
+  expect(() =>
+    parseChatRequest({
+      messages: [userMessage([file({ providerMetadata: { artstudio: { role: "mask", x: 1 } } })])],
+    }),
+  ).toThrow(ChatValidationError);
+  expect(() =>
+    parseChatRequest({
+      messages: [
+        userMessage([
+          {
+            type: "file",
+            mediaType: "image/jpeg",
+            url: `/api/chat/images/${IMAGE_ID_2}`,
+            providerMetadata: createMaskProviderMetadata(),
+          },
+        ]),
+      ],
+    }),
+  ).toThrow(ChatValidationError);
+  expect(() =>
+    parseChatRequest({
+      messages: [
+        userMessage([
+          file({ providerMetadata: createMaskProviderMetadata() }),
+          file({ providerMetadata: createMaskProviderMetadata() }),
+        ]),
+      ],
+    }),
+  ).toThrow(ChatValidationError);
+});
+
+test("keeps mask_image_id in persisted tool input", () => {
+  const parsed = parseChatRequest({
+    messages: [
+      userMessage([{ type: "text", text: "edit" }], "u1"),
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [
+          {
+            type: "tool-generate_image",
+            toolCallId: "call-1",
+            state: "output-available",
+            input: {
+              prompt: "edit",
+              input_image_ids: [IMAGE_ID],
+              mask_image_id: IMAGE_ID_2,
+            },
+            output: { ok: true, generation_id: GENERATION_ID },
+          },
+        ],
+      },
+      userMessage([{ type: "text", text: "next" }], "u2"),
+    ],
+  });
+  const part = parsed.messages[1].parts[0] as { input: Record<string, unknown> };
+  expect(part.input).toEqual({
+    prompt: "edit",
+    input_image_ids: [IMAGE_ID],
+    mask_image_id: IMAGE_ID_2,
+  });
 });

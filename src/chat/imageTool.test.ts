@@ -265,3 +265,72 @@ test("streams the generation id before waiting for completion", async () => {
   expect(outputs[0]).toMatchObject({ ok: true, generation_id: GENERATION_ID, status: "queued" });
   expect(outputs[1]).toMatchObject({ ok: true, generation_id: GENERATION_ID, status: "completed" });
 });
+
+const MASK_ID = "123e4567-e89b-42d3-a456-426614174003.png";
+const JPEG_MASK_ID = "123e4567-e89b-42d3-a456-426614174004.jpg";
+
+function maskContext() {
+  const ctx = context();
+  ctx.attachments.set(MASK_ID, {
+    dataUrl: "data:image/png;base64,MASK",
+    mime: "image/png",
+    size: 4,
+    isMask: true,
+  });
+  ctx.attachments.set(JPEG_MASK_ID, {
+    dataUrl: "data:image/jpeg;base64,MASK",
+    mime: "image/jpeg",
+    size: 4,
+    isMask: true,
+  });
+  return ctx;
+}
+
+test("forwards a marked PNG mask separately from source input images", async () => {
+  const calls: GenerateInput[] = [];
+  const result = await executeImageTool(
+    {
+      prompt: "replace the sign",
+      workflow: "qwen-turbo",
+      input_image_ids: [ATTACHMENT_A],
+      mask_image_id: MASK_ID,
+    },
+    maskContext(),
+    async (input) => {
+      calls.push(input);
+      return makeGeneration(input);
+    },
+  );
+  expect(result.ok).toBe(true);
+  expect(calls[0].input_images).toEqual(["data:image/png;base64,AAA"]);
+  expect(calls[0].mask_image).toBe("data:image/png;base64,MASK");
+});
+
+test("rejects invalid mask attachment combinations", async () => {
+  let calls = 0;
+  const submit = async (input: GenerateInput) => {
+    calls++;
+    return makeGeneration(input);
+  };
+  const run = (args: Record<string, unknown>) => executeImageTool(args, maskContext(), submit);
+  expect((await run({ prompt: "x", input_image_ids: [ATTACHMENT_A], mask_image_id: "missing" })).ok).toBe(false);
+  expect((await run({ prompt: "x", input_image_ids: [ATTACHMENT_A], mask_image_id: ATTACHMENT_A })).ok).toBe(false);
+  expect((await run({ prompt: "x", input_image_ids: [ATTACHMENT_A], mask_image_id: JPEG_MASK_ID })).ok).toBe(false);
+  expect((await run({ prompt: "x", mask_image_id: MASK_ID })).ok).toBe(false);
+  expect(
+    (await run({ prompt: "x", input_image_ids: [ATTACHMENT_A, MASK_ID], mask_image_id: MASK_ID })).ok,
+  ).toBe(false);
+  expect((await run({ prompt: "x", input_image_ids: [MASK_ID] })).ok).toBe(false);
+  expect(
+    (
+      await run({
+        prompt: "x",
+        workflow: "qwen-turbo",
+        input_image_ids: [ATTACHMENT_A],
+        mask_image_id: MASK_ID,
+        steppe_scale: 2,
+      })
+    ).ok,
+  ).toBe(false);
+  expect(calls).toBe(0);
+});

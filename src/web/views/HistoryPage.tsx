@@ -111,6 +111,7 @@ export function HistoryPage() {
         workflowName: workflowName(previewGeneration.workflow),
         tags: workflowTags(previewGeneration.workflow),
         seed: image.seed ?? previewGeneration.seed + index,
+        supportsMask: workflowMap.get(previewGeneration.workflow)?.supports_mask ?? false,
       }))
     : [];
   const lightboxIndex = preview
@@ -280,6 +281,7 @@ export function HistoryPage() {
           const item = lightboxItems[index];
           if (item) setPreview({ generationId: item.generation.id, filename: item.filename });
         }}
+        onGenerated={refreshGenerations}
       />
     </>
   );

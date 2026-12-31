@@ -15,8 +15,10 @@ export interface ChatComposerProps {
   onSubmit: () => void;
   onStop: () => void;
   attachments: ChatAttachmentRef[];
+  maskAttachmentId: string | null;
   onAddFiles: (files: File[]) => void;
   onRemoveAttachment: (id: string) => void;
+  onToggleMask: (id: string) => void;
   ratio: ChatAspectRatio | "";
   onRatioChange: (ratio: ChatAspectRatio | "") => void;
   workflow: string;
@@ -37,8 +39,10 @@ export function ChatComposer({
   onSubmit,
   onStop,
   attachments,
+  maskAttachmentId,
   onAddFiles,
   onRemoveAttachment,
+  onToggleMask,
   ratio,
   onRatioChange,
   workflow,
@@ -104,21 +108,43 @@ export function ChatComposer({
     >
       {attachments.length > 0 && (
         <div className="chat-composer-attachments" aria-label="Selected attachments">
-          {attachments.map((attachment) => (
-            <div className="chat-composer-attachment" key={attachment.id}>
-              <img src={attachment.url} alt={attachment.name} />
-              <button
-                type="button"
-                className="chat-attachment-remove"
-                aria-label={`Remove ${attachment.name}`}
-                title={`Remove ${attachment.name}`}
-                disabled={busy}
-                onClick={() => onRemoveAttachment(attachment.id)}
+          {attachments.map((attachment) => {
+            const isMask = attachment.id === maskAttachmentId;
+            const canBeMask = attachment.mime === "image/png";
+            return (
+              <div
+                className={`chat-composer-attachment${isMask ? " is-mask" : ""}`}
+                key={attachment.id}
               >
-                <Icon name="close" size={13} />
-              </button>
-            </div>
-          ))}
+                <img src={attachment.url} alt={attachment.name} />
+                <button
+                  type="button"
+                  className="chat-attachment-mask"
+                  aria-pressed={isMask}
+                  aria-label={isMask ? `Unmark ${attachment.name} as mask` : `Mark ${attachment.name} as mask`}
+                  title={
+                    canBeMask
+                      ? "PNG mask: white edits, black keeps."
+                      : "Only PNG images can be used as a mask"
+                  }
+                  disabled={busy || !canBeMask}
+                  onClick={() => onToggleMask(attachment.id)}
+                >
+                  {isMask ? "Mask ✓" : "Mask"}
+                </button>
+                <button
+                  type="button"
+                  className="chat-attachment-remove"
+                  aria-label={`Remove ${attachment.name}`}
+                  title={`Remove ${attachment.name}`}
+                  disabled={busy}
+                  onClick={() => onRemoveAttachment(attachment.id)}
+                >
+                  <Icon name="close" size={13} />
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
 

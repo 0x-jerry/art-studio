@@ -14,6 +14,7 @@ import {
   type Generation,
   type GenerationParams,
 } from "./db";
+import { parseMaskDataUrl } from "./maskImage";
 import { getWorkflow } from "./workflows";
 import { batchSeeds, normalizeInput, resolveParams, ValidationError } from "./workflows/params";
 import type { GenerateInput } from "./types";
@@ -90,6 +91,7 @@ function toStoredParams(params: GenerateParams): GenerationParams {
     ...(params.fps !== undefined ? { fps: params.fps } : {}),
     ...(params.steppeScale !== undefined ? { steppe_scale: params.steppeScale } : {}),
     ...(params.inputImages !== undefined ? { input_images: params.inputImages } : {}),
+    ...(params.maskImage !== undefined ? { mask_image: params.maskImage } : {}),
     ...(params.denoise !== undefined ? { denoise: params.denoise } : {}),
   };
 }
@@ -203,11 +205,16 @@ export async function submitGeneration(input: GenerateInput): Promise<Generation
     throw new Error(error instanceof Error ? error.message : "Failed to start ComfyUI");
   }
 
-  if (params.inputImages !== undefined) {
+  if (params.inputImages !== undefined || params.maskImage !== undefined) {
     try {
+      const inputImages = params.inputImages
+        ? await Promise.all(params.inputImages.map((image) => resolveInputImage(image)))
+        : undefined;
+      const maskImage = params.maskImage ? await resolveMaskImage(params.maskImage) : undefined;
       params = {
         ...params,
-        inputImages: await Promise.all(params.inputImages.map((image) => resolveInputImage(image))),
+        ...(inputImages !== undefined ? { inputImages } : {}),
+        ...(maskImage !== undefined ? { maskImage } : {}),
       };
     } catch (error) {
       if (error instanceof ValidationError) throw error;
@@ -228,9 +235,34 @@ const IMAGE_EXTENSIONS: Record<string, string> = {
   "image/bmp": "bmp",
 };
 
+function isComfyInputFilename(value: string): boolean {
+  return (
+    value.length <= 512 &&
+    !value.includes("..") &&
+    /^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value)
+  );
+}
+
+async function resolveMaskImage(value: string): Promise<string> {
+  if (!value.startsWith("data:")) {
+    if (!isComfyInputFilename(value)) {
+      throw new ValidationError("mask_image must be a ComfyUI input filename or a PNG data URL");
+    }
+    return value;
+  }
+  let bytes: Uint8Array;
+  try {
+    bytes = parseMaskDataUrl(value);
+  } catch (error) {
+    throw new ValidationError(error instanceof Error ? error.message : "Invalid mask_image");
+  }
+  const filename = `studio_mask_${crypto.randomUUID()}.png`;
+  return uploadComfyImage(filename, bytes, "image/png");
+}
+
 async function resolveInputImage(value: string): Promise<string> {
   if (!value.startsWith("data:")) {
-    if (value.length > 512 || value.includes("..") || !/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(value)) {
+    if (!isComfyInputFilename(value)) {
       throw new ValidationError("input_image must be a ComfyUI input filename or a base64 image data URL");
     }
     return value;

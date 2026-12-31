@@ -257,3 +257,15 @@ test("maps provider stream errors to a safe message", async () => {
   expect(body).toContain("Chat request failed");
   expect(body).not.toContain("secret provider payload");
 });
+
+test("describes mask workflows and the mask attachment contract in the system prompt", async () => {
+  const model = new MockLanguageModelV4({ doStream: [textStream("ok")] });
+  const response = createChatAgentResponse(prepared(), {
+    model: model as unknown as ReturnType<typeof import("./config").createChatModel>,
+  });
+  await response.text();
+  const serialized = JSON.stringify(model.doStreamCalls[0].prompt);
+  expect(serialized).toContain("supports_mask: true");
+  expect(serialized).toContain("[Mask image id:");
+  expect(serialized).toContain("mask_image_id");
+});

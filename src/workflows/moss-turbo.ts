@@ -1,3 +1,5 @@
+import type { ComfyNode } from "../comfyui/client";
+import { addMaskCanvas, addMaskedComposite, addMaskedLatent } from "./mask";
 import { buildSteppeOutput } from "./steppe";
 import type { WorkflowPreset } from "./types";
 
@@ -12,6 +14,7 @@ export const mossTurbo: WorkflowPreset = {
   description: "Dense panoramic world-building with real negative-prompt support. Default run: ~25s warm / ~55s cold on RTX 3060. Optional Steppe 2×/4× upscaling via steppe_scale; first run downloads models and 4× is memory-heavy.",
   tags: ["t2i", "i2i"],
   maxInputImages: 1,
+  supportsMask: true,
   steppe,
   defaults: {
     width: 1344,
@@ -24,25 +27,94 @@ export const mossTurbo: WorkflowPreset = {
   },
   build(params) {
     const inputImage = params.inputImages?.[0];
-    const finalNodes = params.steppeScale
-      ? buildSteppeOutput({
-          seed: params.seed,
-          latent: ["5", 0],
-          scale: params.steppeScale,
-          translator: steppe.translator,
-          alpha: steppe.alpha,
-          filenamePrefix: params.filenamePrefix,
-        })
-      : {
+    const mask =
+      params.maskImage && inputImage
+        ? addMaskCanvas({
+            source: ["9", 0],
+            sourceAlpha: ["9", 1],
+            maskImage: params.maskImage,
+            width: params.width,
+            height: params.height,
+          })
+        : null;
+    const inputNodes: Record<string, ComfyNode> = {};
+    let latentRef: [string, number];
+    if (inputImage) {
+      inputNodes["9"] = { class_type: "LoadImage", inputs: { image: inputImage } };
+      if (mask) {
+        Object.assign(inputNodes, mask.nodes);
+        latentRef = addMaskedLatent({
+          nodes: inputNodes,
+          sourceCanvas: mask.sourceCanvas,
+          mask: mask.mask,
+          vae: ["6", 0],
+        });
+      } else {
+        inputNodes["10"] = {
+          class_type: "ResizeAndPadImage",
+          inputs: {
+            image: ["9", 0],
+            target_width: params.width,
+            target_height: params.height,
+            padding_color: "black",
+            interpolation: "lanczos",
+          },
+        };
+        inputNodes["11"] = {
+          class_type: "VAEEncode",
+          inputs: { pixels: ["10", 0], vae: ["6", 0] },
+        };
+        inputNodes["12"] = {
+          class_type: "RepeatLatentBatch",
+          inputs: { samples: ["11", 0], amount: 1 },
+        };
+        latentRef = ["12", 0];
+      }
+    } else {
+      inputNodes["4"] = {
+        class_type: "EmptyFlux2LatentImage",
+        inputs: { width: params.width, height: params.height, batch_size: 1 },
+      };
+      latentRef = ["4", 0];
+    }
+    const finalNodes = mask
+      ? {
           "7": {
             class_type: "VAEDecode",
             inputs: { samples: ["5", 0], vae: ["6", 0] },
           },
           "8": {
             class_type: "SaveImage",
-            inputs: { filename_prefix: params.filenamePrefix, images: ["7", 0] },
+            inputs: {
+              filename_prefix: params.filenamePrefix,
+              images: addMaskedComposite({
+                nodes: inputNodes,
+                sourceCanvas: mask.compositeSource,
+                generated: ["7", 0],
+                mask: mask.mask,
+              }),
+            },
           },
-        };
+        }
+      : params.steppeScale
+        ? buildSteppeOutput({
+            seed: params.seed,
+            latent: ["5", 0],
+            scale: params.steppeScale,
+            translator: steppe.translator,
+            alpha: steppe.alpha,
+            filenamePrefix: params.filenamePrefix,
+          })
+        : {
+            "7": {
+              class_type: "VAEDecode",
+              inputs: { samples: ["5", 0], vae: ["6", 0] },
+            },
+            "8": {
+              class_type: "SaveImage",
+              inputs: { filename_prefix: params.filenamePrefix, images: ["7", 0] },
+            },
+          };
     return {
       "1": {
         class_type: "UnetLoaderGGUFDynamicVRAM",
@@ -60,37 +132,7 @@ export const mossTurbo: WorkflowPreset = {
         class_type: "CLIPTextEncode",
         inputs: { text: params.negativePrompt, clip: ["2", 0] },
       },
-      ...(inputImage
-        ? {
-            "9": {
-              class_type: "LoadImage",
-              inputs: { image: inputImage },
-            },
-            "10": {
-              class_type: "ResizeAndPadImage",
-              inputs: {
-                image: ["9", 0],
-                target_width: params.width,
-                target_height: params.height,
-                padding_color: "black",
-                interpolation: "lanczos",
-              },
-            },
-            "11": {
-              class_type: "VAEEncode",
-              inputs: { pixels: ["10", 0], vae: ["6", 0] },
-            },
-            "12": {
-              class_type: "RepeatLatentBatch",
-              inputs: { samples: ["11", 0], amount: 1 },
-            },
-          }
-        : {
-            "4": {
-              class_type: "EmptyFlux2LatentImage",
-              inputs: { width: params.width, height: params.height, batch_size: 1 },
-            },
-          }),
+      ...inputNodes,
       "5": {
         class_type: "KSampler",
         inputs: {
@@ -99,11 +141,11 @@ export const mossTurbo: WorkflowPreset = {
           cfg: params.cfg ?? 1.0,
           sampler_name: "er_sde",
           scheduler: "simple",
-          denoise: inputImage ? (params.denoise ?? 0.75) : 1.0,
+          denoise: mask ? 1.0 : inputImage ? (params.denoise ?? 0.75) : 1.0,
           model: ["1", 0],
           positive: ["3", 0],
           negative: ["3b", 0],
-          latent_image: inputImage ? ["12", 0] : ["4", 0],
+          latent_image: latentRef,
         },
       },
       "6": {

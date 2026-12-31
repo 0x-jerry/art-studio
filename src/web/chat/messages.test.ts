@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
+import { createMaskProviderMetadata } from "../../chat/maskAttachment";
 import type { UIMessage } from "ai";
 import {
   generationIdsFromMessages,
   lastTurnHasQueuedGeneration,
+  isMaskFilePart,
   messageFileParts,
   messageText,
+  sourceImageFileParts,
   toolOutputError,
   toolOutputGenerationId,
   type GenerateImageToolPart,
@@ -88,4 +91,29 @@ test("detects queued generations only in the current turn", () => {
       { id: "a2", role: "assistant", parts: [toolPart(GEN_2, "call-2") as UIMessage["parts"][number]] },
     ]),
   ).toBe(true);
+});
+
+test("reads mask markers and keeps masks out of source image parts", () => {
+  const message: UIMessage = {
+    id: "u1",
+    role: "user",
+    parts: [
+      {
+        type: "file",
+        mediaType: "image/png",
+        url: `/api/chat/images/${IMAGE_ID}`,
+        providerMetadata: createMaskProviderMetadata(),
+      },
+      {
+        type: "file",
+        mediaType: "image/jpeg",
+        url: `/api/chat/images/${IMAGE_ID.replace(".png", ".jpg")}`,
+      },
+    ],
+  };
+  const files = messageFileParts(message);
+  expect(files).toHaveLength(2);
+  expect(isMaskFilePart(files[0])).toBe(true);
+  expect(isMaskFilePart(files[1])).toBe(false);
+  expect(sourceImageFileParts(message)).toEqual([files[1]]);
 });

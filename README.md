@@ -5,9 +5,9 @@ A local creative workspace for generating, editing, and browsing images and vide
 ## Features
 
 - **Gallery** — browse, filter, and inspect generation history, including image and video outputs.
-- **Chat** — talk to an OpenAI-compatible model that can generate and inspect images with `generate_image` and `read_image` tools.
+- **Chat** — talk to an OpenAI-compatible model that can generate and inspect images with `generate_image` and `read_image` tools. Annotation and mask edit results can be sent directly to the chat composer from the Lightbox.
 - **Composer controls** — optionally attach an aspect ratio or pin a specific workflow to a chat turn.
-- **Image and video workflows** — preset-based ComfyUI integrations for text-to-image, image editing, and text/image-to-video.
+- **Image and video workflows** — preset-based ComfyUI integrations for text-to-image, image editing (including mask edits), and text/image-to-video.
 - **Local first** — ComfyUI, SQLite history, uploads, and provider settings stay on your machine.
 
 ## Requirements
@@ -58,6 +58,7 @@ In the chat composer:
 - The **Aspect ratio** control appends `Aspect ratio: <ratio>` to the outgoing message.
 - The **Workflow** control appends `Use workflow: <id> (<name>)` so the model uses that workflow.
 - Selected controls can be cleared with `×` before sending.
+- Attach a PNG and click **Mask** on its thumbnail to use it as an inpainting mask (white edits, black keeps). The mask is sent to the model as `mask_image_id` with the source image; it is not counted as a source image. Only PNG attachments can be marked, one mask per message, and masks cannot be combined with Steppe upscaling.
 
 ## Configuration
 
@@ -88,6 +89,8 @@ Available families include Qwen Image 2.1 (`qwen-turbo`, `qwen-base`), Ideogram 
 
 Image workflows expose `steppe_scales: [2, 4]` and accept `steppe_scale` (`1` off, `2` or `4`) for an opt-in Steppe latent upscale; the result dimensions multiply by the scale. `wan22-5b` does not support Steppe. The `ComfyUI-Steppe` custom node must be installed in ComfyUI (restart required); its model files are downloaded from Hugging Face on first use, and 4× is memory-heavy.
 
+Image workflows also report `supports_mask: true` (except video) and accept an optional `mask_image` (PNG data URL or ComfyUI input filename, max 20 MB). The mask applies to the first `input_images` entry: white pixels regenerate and black pixels keep the source. Source and mask are resized/padded with black to `width` × `height`; mask edits force `denoise = 1.0` and cannot be combined with `steppe_scale` 2/4. In the Lightbox, open an image and switch to **Mask edit** to paint a mask and submit it; scroll to zoom with lossless high-resolution canvas rendering, use the **Pan** tool to drag the canvas, and, when opened from a chat conversation, **Send to chat** to hand the current image (or the mask edit result once generated) to the composer; the Lightbox header also sends the viewed image from chat. No extra model downloads are required; mask graphs use built-in ComfyUI nodes.
+
 ### Generate an image
 
 ```bash
@@ -115,7 +118,7 @@ Use `wan22-5b`; without `input_images` it is text-to-video, and with one input i
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | GET | `/health` | Server health check |
-| GET | `/api/workflows` | List workflows, tags, limits, and defaults |
+| GET | `/api/workflows` | List workflows, tags, limits, capabilities (`supports_mask`, `steppe_scales`), and defaults |
 | POST | `/api/generate` | Queue a generation |
 | GET | `/api/generations` | List recent generations |
 | GET | `/api/generations/:id` | Get generation status and results |

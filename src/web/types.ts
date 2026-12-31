@@ -8,6 +8,7 @@ export type Workflow = {
   description: string;
   tags: string[];
   max_input_images: number;
+  supports_mask: boolean;
   steppe_scales: number[];
   defaults: {
     width: number;
@@ -46,6 +47,7 @@ export type Generation = {
     fps?: number;
     steppe_scale?: number;
     input_images?: string[];
+    mask_image?: string;
     denoise?: number;
   };
   status: "queued" | "running" | "completed" | "failed";

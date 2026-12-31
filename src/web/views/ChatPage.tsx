@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { ChatConfigPanel } from "../components/ChatConfigPanel";
 import { ChatDeleteDialog } from "../components/ChatDeleteDialog";
 import { ChatHistory } from "../components/ChatHistory";
@@ -14,12 +15,14 @@ import {
   fetchChatConversations,
   saveChatConversation,
 } from "../chat/api";
+import type { ChatHandoffState } from "../chat/handoff";
 import {
   clearLegacyHistory,
   createConversation,
   loadLegacyHistory,
   type ChatConversation,
 } from "../chat/history";
+import type { ChatAttachmentRef } from "../types";
 
 export function ChatPage() {
   useEffect(() => {
@@ -36,6 +39,8 @@ export function ChatPage() {
     shutdownServer,
   } = useAppChrome();
   const workflowMap = useWorkflows();
+  const location = useLocation();
+  const navigate = useNavigate();
   const {
     config,
     configError,
@@ -57,6 +62,7 @@ export function ChatPage() {
   const [historyKey, setHistoryKey] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState<ChatConversation | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [pendingAttachments, setPendingAttachments] = useState<ChatAttachmentRef[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,6 +99,15 @@ export function ChatPage() {
       cancelled = true;
     };
   }, [historyKey]);
+
+  useEffect(() => {
+    const state = location.state as ChatHandoffState | null;
+    if (!Array.isArray(state?.chatAttachments) || state.chatAttachments.length === 0) return;
+    setPendingAttachments(state.chatAttachments);
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+  }, [location, navigate]);
+
+  const consumePendingAttachments = useCallback(() => setPendingAttachments([]), []);
 
   const activeConversation =
     conversations.find((conversation) => conversation.id === activeId) ?? conversations[0] ?? null;
@@ -299,6 +314,8 @@ export function ChatPage() {
                   workflowMap={workflowMap}
                   configDisabled={configDisabled}
                   onConversationChange={updateConversation}
+                  pendingAttachments={pendingAttachments}
+                  onPendingAttachmentsConsumed={consumePendingAttachments}
                 />
               ) : null}
             </div>

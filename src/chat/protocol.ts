@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { sanitizeMaskProviderMetadata } from "./maskAttachment";
 
 export const MAX_CHAT_MESSAGES = 40;
 export const MAX_MESSAGE_CHARS = 8_000;
@@ -84,6 +85,7 @@ function sanitizeToolInput(raw: unknown): Record<string, unknown> {
   readText("workflow", 100);
   readText("negative_prompt", 4_000);
   readText("generation_id", 100);
+  readText("mask_image_id", 200);
   const numericFields = [
     "width",
     "height",
@@ -160,7 +162,7 @@ function sanitizePart(
   role: "user" | "assistant",
   messageIndex: number,
   partIndex: number,
-): { part: UIMessage["parts"][number]; textChars: number; fileId: string | null } {
+): { part: UIMessage["parts"][number]; textChars: number; fileId: string | null; isMask: boolean } {
   const field = `messages[${messageIndex}].parts[${partIndex}]`;
   if (!isRecord(raw) || typeof raw.type !== "string") {
     throw new ChatValidationError(`${field} must be an object with a type`);
@@ -170,7 +172,7 @@ function sanitizePart(
     if (typeof raw.text !== "string" || raw.text.length > MAX_MESSAGE_CHARS) {
       throw new ChatValidationError(`${field}.text must be a string up to ${MAX_MESSAGE_CHARS} characters`);
     }
-    return { part: { type: "text", text: raw.text }, textChars: raw.text.length, fileId: null };
+    return { part: { type: "text", text: raw.text }, textChars: raw.text.length, fileId: null, isMask: false };
   }
 
   if (raw.type === "file") {
@@ -187,6 +189,13 @@ function sanitizePart(
     if (!fileId) {
       throw new ChatValidationError(`${field}.url must reference a local chat image`);
     }
+    const metadata = sanitizeMaskProviderMetadata(raw.providerMetadata);
+    if (!metadata.valid) {
+      throw new ChatValidationError(`${field}.providerMetadata is invalid`);
+    }
+    if (metadata.providerMetadata && raw.mediaType !== "image/png") {
+      throw new ChatValidationError(`${field}: only PNG images can be marked as a mask`);
+    }
     const filename =
       typeof raw.filename === "string" && raw.filename.length > 0
         ? raw.filename.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 200)
@@ -197,9 +206,11 @@ function sanitizePart(
         mediaType: raw.mediaType,
         url: raw.url,
         ...(filename ? { filename } : {}),
+        ...(metadata.providerMetadata ? { providerMetadata: metadata.providerMetadata } : {}),
       },
       textChars: 0,
       fileId,
+      isMask: Boolean(metadata.providerMetadata),
     };
   }
 
@@ -207,7 +218,7 @@ function sanitizePart(
     if (role !== "assistant") {
       throw new ChatValidationError(`${field}: step-start is only allowed on assistant messages`);
     }
-    return { part: { type: "step-start" }, textChars: 0, fileId: null };
+    return { part: { type: "step-start" }, textChars: 0, fileId: null, isMask: false };
   }
 
   if (raw.type === "reasoning") {
@@ -225,6 +236,7 @@ function sanitizePart(
       part: { type: "reasoning", ...(id ? { id } : {}), text: raw.text },
       textChars: 0,
       fileId: null,
+      isMask: false,
     };
   }
 
@@ -253,6 +265,7 @@ function sanitizePart(
         } as UIMessage["parts"][number],
         textChars: 0,
         fileId: null,
+        isMask: false,
       };
     }
     if (raw.state === "output-error") {
@@ -267,6 +280,7 @@ function sanitizePart(
         } as UIMessage["parts"][number],
         textChars: 0,
         fileId: null,
+        isMask: false,
       };
     }
     if (raw.state === "input-available") {
@@ -279,6 +293,7 @@ function sanitizePart(
         } as UIMessage["parts"][number],
         textChars: 0,
         fileId: null,
+        isMask: false,
       };
     }
     return {
@@ -292,6 +307,7 @@ function sanitizePart(
       } as UIMessage["parts"][number],
       textChars: 0,
       fileId: null,
+      isMask: false,
     };
   }
 
@@ -328,6 +344,7 @@ export function parseChatRequest(body: unknown): { messages: UIMessage[] } {
 
     let messageChars = 0;
     let fileCount = 0;
+    let maskCount = 0;
     const parts: UIMessage["parts"] = [];
     for (let partIndex = 0; partIndex < raw.parts.length; partIndex++) {
       const result = sanitizePart(raw.parts[partIndex], raw.role, index, partIndex);
@@ -336,6 +353,7 @@ export function parseChatRequest(body: unknown): { messages: UIMessage[] } {
         fileCount++;
         attachmentIds.add(result.fileId);
       }
+      if (result.isMask) maskCount++;
       parts.push(result.part);
     }
 
@@ -343,6 +361,9 @@ export function parseChatRequest(body: unknown): { messages: UIMessage[] } {
       throw new ChatValidationError(`messages[${index}] exceeds ${MAX_MESSAGE_CHARS} characters`);
     }
     if (raw.role === "user") {
+      if (maskCount > 1) {
+        throw new ChatValidationError(`messages[${index}] may contain at most one mask attachment`);
+      }
       if (fileCount > MAX_ATTACHMENTS_PER_MESSAGE) {
         throw new ChatValidationError(
           `messages[${index}] may contain at most ${MAX_ATTACHMENTS_PER_MESSAGE} attachments`,

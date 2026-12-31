@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { hasMaskRole } from "../../chat/maskAttachment";
 import { attachmentIdFromUrl, isSafeGenerationId } from "../../chat/protocol";
 
 export type ChatFilePart = {
@@ -6,6 +7,7 @@ export type ChatFilePart = {
   url: string;
   mediaType: string;
   filename?: string;
+  providerMetadata?: unknown;
 };
 
 export type GenerateImageToolPart = {
@@ -35,6 +37,14 @@ export function messageText(message: UIMessage): string {
 
 export function messageFileParts(message: UIMessage): ChatFilePart[] {
   return message.parts.filter((part) => part.type === "file") as ChatFilePart[];
+}
+
+export function isMaskFilePart(part: ChatFilePart): boolean {
+  return hasMaskRole(part);
+}
+
+export function sourceImageFileParts(message: UIMessage): ChatFilePart[] {
+  return messageFileParts(message).filter((part) => !isMaskFilePart(part));
 }
 
 export function isGenerateImageToolPart(part: UIMessage["parts"][number]): part is UIMessage["parts"][number] & GenerateImageToolPart {

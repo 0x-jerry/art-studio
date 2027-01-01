@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { dreamlite2, dreamlite2Mobile } from "./dreamlite2";
 import { flux3Klein } from "./flux3-klein";
 import { ideogram46 } from "./ideogram-46";
 import { mossTurbo } from "./moss-turbo";
@@ -9,7 +10,7 @@ import { wan225b } from "./wan22-5b";
 import { zImageTurbo } from "./z-image-turbo";
 import { listWorkflows } from "./index";
 
-const presets = [qwenTurbo, qwenBase, ideogram46, flux3Klein, mossTurbo, zImageTurbo, wan225b];
+const presets = [dreamlite2, dreamlite2Mobile, qwenTurbo, qwenBase, ideogram46, flux3Klein, mossTurbo, zImageTurbo, wan225b];
 
 test("workflow defaults do not control batch size", () => {
   for (const workflow of listWorkflows()) {

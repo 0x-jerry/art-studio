@@ -57,7 +57,7 @@ Base URL: `http://127.0.0.1:8080`
 | POST | `/api/chat/images` | Upload 1–4 raster images (`images` multipart field; PNG/JPEG/WebP/GIF/BMP, max 20 MB each); returns `{images:[{id,url,mime,size,name}]}`; 400 invalid, 413 too large (same-origin only) |
 | GET | `/api/chat/images/:id` | Serve an uploaded chat image with `X-Content-Type-Options: nosniff`; 400 invalid id, 404 missing (same-origin only) |
 
-Workflow ids: `qwen-turbo`, `qwen-base`, `ideogram-4.6`, `flux3-klein`, `moss-turbo`, `z-image-turbo`, `wan22-5b`. Call `/api/workflows` for current defaults and input limits.
+Workflow ids: `dreamlite2`, `dreamlite2-mobile`, `qwen-turbo`, `qwen-base`, `ideogram-4.6`, `flux3-klein`, `moss-turbo`, `z-image-turbo`, `wan22-5b`. Call `/api/workflows` for current defaults and input limits.
 
 ### Generate
 
@@ -78,7 +78,7 @@ Workflow ids: `qwen-turbo`, `qwen-base`, `ideogram-4.6`, `flux3-klein`, `moss-tu
 - `input_images`: array of ComfyUI input filenames or `data:image/...;base64,...` URLs (uploaded automatically, max 20 MB each); `input_image` accepted as a single-item shortcut
 - `mask_image`: optional PNG mask (ComfyUI input filename or `data:image/png;base64,...`, max 20 MB). Applies to the first `input_images` entry; white pixels regenerate, black pixels keep the source. Requires an input image, a workflow with `supports_mask: true`, and cannot be combined with `steppe_scale` 2/4. Mask edits force `denoise = 1.0`.
 - `denoise`: 0.01–1, used only when `input_images` is set; ignored for reference-edit workflows (`qwen-turbo`, `qwen-base`, `flux3-klein`, `ideogram-4.6`) and mask edits, which always sample at full denoise
-- `steppe_scale`: `1` (default, off), `2` or `4`; opt-in Steppe latent upscale on workflows that list `steppe_scales` (all image workflows; not `wan22-5b`). Output dimensions multiply by the scale. First use downloads the Steppe models and 4× is memory-heavy.
+- `steppe_scale`: `1` (default, off), `2` or `4`; opt-in Steppe latent upscale on workflows that list `steppe_scales` (`dreamlite2`, `dreamlite2-mobile`, and `wan22-5b` do not). Output dimensions multiply by the scale. First use downloads the Steppe models and 4× is memory-heavy.
 
 Omitted fields fall back to the workflow defaults. Available fields and per-workflow limits, including `supports_mask` and `steppe_scales` (`[]` when unsupported), are returned by `GET /api/workflows`.
 
@@ -132,6 +132,10 @@ Invoke-RestMethod -Method Post -Uri "$server/api/generate" -ContentType "applica
 ```
 
 Qwen Image 2.1 edits are reference-conditioned, not pixel-preserving img2img: the reference image is encoded into the conditioning and sampling always starts from full noise (`denoise = 1.0`). Sending `denoise` is accepted but ignored. `width`/`height` are also ignored for Qwen edits; the output size follows the first reference image scaled to about `resolution × resolution` pixels, preserving aspect ratio. Set `resolution = 0` to keep the reference at its native size (rounded to a multiple of 32). To target an exact canvas, prepare the reference at that aspect ratio and use `resolution = 0` or a `resolution` matching the target area.
+
+### DreamLite2
+
+`dreamlite2` (Base, 20 steps, cfg 7.5 T2I / 4.0 edit text guidance) and `dreamlite2-mobile` (Mobile, 4 CFG-free steps) are backed by the third-party `ComfyUI-DreamLite2` custom node pack installed under `$COMFYUI_DIR/custom_nodes/ComfyUI-DreamLite2` with split-component loaders (`DreamLite2TransformerLoader`, `DreamLite2TextEncoderLoader`, `DreamLite2VaeLoader`) and separate model files under `E:\ImageGeneration\models`: transformers `diffusion_models\DreamLite2-{base,mobile}.safetensors`, shared text encoder `clip\DreamLite2-Qwen3.5-0.8B.safetensors`, and shared VAE `VAE\DreamLite2-TAEF2.safetensors`, converted from the official ByteDance bundles. Weights are CC BY-NC 4.0 (non-commercial). Setup commands and pinned revisions are in `$COMFYUI_DIR/custom_nodes/ComfyUI-DreamLite2/README.md`. Both accept a source image plus up to 8 ordered references; edits ignore `width`/`height` and choose a 32-pixel bucket from the source aspect; T2I rounds dimensions up to multiples of 32. They report `supports_mask: false` and no `steppe_scales`; `cfg` maps to T2I guidance or edit text guidance (image guidance fixed at 1.5). ComfyUI v0.50.0 core has no native DreamLite2 support.
 
 ### Mask edits
 

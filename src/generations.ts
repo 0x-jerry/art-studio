@@ -40,7 +40,12 @@ startComfyProgress((state) => {
 
   const sampler = nodes.find((node) => {
     const type = target.graph[node.node_id]?.class_type;
-    return type === "KSampler" || type === "SamplerCustomAdvanced";
+    return (
+      type === "KSampler" ||
+      type === "SamplerCustomAdvanced" ||
+      type === "DreamLite2Generate" ||
+      type === "DreamLite2Edit"
+    );
   });
   const batchPrefix = target.total > 1 ? `Batch ${target.index + 1}/${target.total} · ` : "";
 

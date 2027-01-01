@@ -64,10 +64,9 @@ test("mask edits force denoise to 1.0", () => {
 });
 
 test("workflow listing exposes supports_mask", () => {
-  const workflows = listWorkflows();
-  for (const workflow of workflows) {
-    if (workflow.id === "wan22-5b") expect(workflow.supports_mask).toBe(false);
-    else expect(workflow.supports_mask).toBe(true);
+  const unsupported = new Set(["wan22-5b", "dreamlite2", "dreamlite2-mobile"]);
+  for (const workflow of listWorkflows()) {
+    expect(workflow.supports_mask).toBe(!unsupported.has(workflow.id));
   }
 });
 

@@ -1,3 +1,4 @@
+import { dreamlite2, dreamlite2Mobile } from "./dreamlite2";
 import { flux3Klein } from "./flux3-klein";
 import { ideogram46 } from "./ideogram-46";
 import { mossTurbo } from "./moss-turbo";
@@ -8,6 +9,8 @@ import { wan225b } from "./wan22-5b";
 import { zImageTurbo } from "./z-image-turbo";
 
 const presets: WorkflowPreset[] = [
+  dreamlite2,
+  dreamlite2Mobile,
   qwenTurbo,
   qwenBase,
   ideogram46,

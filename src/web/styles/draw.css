@@ -409,6 +409,43 @@
   min-height: 104px;
 }
 
+.draw-seed-row {
+  position: relative;
+  display: flex;
+}
+
+.draw-seed-row input {
+  padding-right: 34px;
+}
+
+.draw-seed-random {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.draw-seed-random:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.draw-seed-random:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  outline-offset: 1px;
+}
+
 .draw-field input:focus,
 .draw-field textarea:focus {
   border-color: var(--line-strong);

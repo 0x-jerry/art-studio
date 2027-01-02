@@ -536,35 +536,51 @@ export function DrawPage() {
                     onChange={projectApi.setWorkflow}
                   />
                 </div>
-                <label className="draw-field">
+                <div className="draw-field">
                   <span>Seed</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={seedText}
-                    placeholder="Random"
-                    onChange={(event) => {
-                      const raw = event.target.value;
-                      setSeedText(raw);
-                      const trimmed = raw.trim();
-                      if (trimmed === "") {
-                        projectApi.setSeed(null);
-                        return;
+                  <div className="draw-seed-row">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      aria-label="Seed"
+                      value={seedText}
+                      placeholder="Random"
+                      onChange={(event) => {
+                        const raw = event.target.value;
+                        setSeedText(raw);
+                        const trimmed = raw.trim();
+                        if (trimmed === "") {
+                          projectApi.setSeed(null);
+                          return;
+                        }
+                        const value = Number(trimmed);
+                        if (
+                          Number.isInteger(value) &&
+                          value >= 0 &&
+                          value <= Number.MAX_SAFE_INTEGER
+                        ) {
+                          projectApi.setSeed(value);
+                        }
+                      }}
+                      onBlur={() =>
+                        setSeedText(projectApi.seed === null ? "" : String(projectApi.seed))
                       }
-                      const value = Number(trimmed);
-                      if (
-                        Number.isInteger(value) &&
-                        value >= 0 &&
-                        value <= Number.MAX_SAFE_INTEGER
-                      ) {
-                        projectApi.setSeed(value);
-                      }
-                    }}
-                    onBlur={() =>
-                      setSeedText(projectApi.seed === null ? "" : String(projectApi.seed))
-                    }
-                  />
-                </label>
+                    />
+                    <button
+                      className="draw-seed-random"
+                      type="button"
+                      aria-label="Randomize seed"
+                      title="Randomize seed"
+                      onClick={() => {
+                        const next = Math.floor(Math.random() * 0x100000000);
+                        setSeedText(String(next));
+                        projectApi.setSeed(next);
+                      }}
+                    >
+                      <Icon name="refresh" size={15} />
+                    </button>
+                  </div>
+                </div>
                 <p className="draw-hint">Leave seed blank to pick a random seed for each run.</p>
                 {generation.error && (
                   <p className="draw-error" role="alert">

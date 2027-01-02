@@ -210,6 +210,33 @@
   box-shadow: var(--shadow-xs, 0 1px 2px rgb(0 0 0 / 0.08));
 }
 
+.draw-zoom-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.draw-zoom-group .draw-tool {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.draw-zoom-group .draw-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.draw-zoom-value {
+  min-width: 40px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 .draw-brush {
   display: inline-flex;
   align-items: center;
@@ -264,6 +291,14 @@
 
 .sketch-canvas[data-tool="erase"] {
   cursor: none;
+}
+
+.sketch-canvas[data-tool="pan"] {
+  cursor: grab;
+}
+
+.sketch-canvas[data-tool="pan"]:active {
+  cursor: grabbing;
 }
 
 .sketch-cursor {

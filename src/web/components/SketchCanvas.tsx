@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  clampSketchView,
+  DEFAULT_SKETCH_VIEW,
   normalizeSketchPoint,
   renderSketch,
+  zoomSketchView,
   type SketchStroke,
   type SketchTool,
+  type SketchView,
 } from "../sketch";
 
 const LOGICAL_SIZE = 1024;
@@ -14,8 +18,10 @@ export type SketchCanvasProps = {
   brushSize: number;
   width?: number;
   height?: number;
+  view?: SketchView;
   disabled?: boolean;
   onStroke: (stroke: SketchStroke) => void;
+  onViewChange?: (view: SketchView) => void;
   onBrushSizeChange?: (size: number) => void;
 };
 
@@ -25,8 +31,10 @@ export function SketchCanvas({
   brushSize,
   width = LOGICAL_SIZE,
   height = width,
+  view = DEFAULT_SKETCH_VIEW,
   disabled = false,
   onStroke,
+  onViewChange,
   onBrushSizeChange,
 }: SketchCanvasProps) {
   const shellRef = useRef<HTMLDivElement | null>(null);
@@ -34,10 +42,19 @@ export function SketchCanvas({
   const cursorRef = useRef<HTMLDivElement | null>(null);
   const draftRef = useRef<SketchStroke | null>(null);
   const activePointerRef = useRef<number | null>(null);
+  const panRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    panX: number;
+    panY: number;
+  } | null>(null);
   const [draft, setDraft] = useState<SketchStroke | null>(null);
   const [backing, setBacking] = useState({ width: LOGICAL_SIZE, height: LOGICAL_SIZE });
-  const wheelPropsRef = useRef({ brushSize, disabled, onBrushSizeChange });
-  wheelPropsRef.current = { brushSize, disabled, onBrushSizeChange };
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const wheelPropsRef = useRef({ brushSize, disabled, tool, view, onViewChange, onBrushSizeChange });
+  wheelPropsRef.current = { brushSize, disabled, tool, view, onViewChange, onBrushSizeChange };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -68,14 +85,17 @@ export function SketchCanvas({
     const cursor = cursorRef.current;
     if (!canvas || !cursor) return;
     const rect = canvas.getBoundingClientRect();
-    const diameter = Math.max(1, brushSize * (Math.min(rect.width, rect.height) / LOGICAL_SIZE));
+    const diameter = Math.max(
+      1,
+      brushSize * (Math.min(rect.width, rect.height) / LOGICAL_SIZE) * view.zoom,
+    );
     cursor.style.width = `${diameter}px`;
     cursor.style.height = `${diameter}px`;
-  }, [backing, brushSize, width, height]);
+  }, [backing, brushSize, width, height, view.zoom]);
 
   useEffect(() => {
-    if (disabled) cursorRef.current?.classList.remove("is-visible");
-  }, [disabled]);
+    if (disabled || tool === "pan") cursorRef.current?.classList.remove("is-visible");
+  }, [disabled, tool]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -86,19 +106,39 @@ export function SketchCanvas({
     }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    ctx.setTransform(backing.width / width, 0, 0, backing.height / height, 0, 0);
+    const { zoom, panX, panY } = view;
+    ctx.setTransform(
+      (backing.width * zoom) / width,
+      0,
+      0,
+      (backing.height * zoom) / height,
+      (0.5 - 0.5 * zoom + panX) * backing.width,
+      (0.5 - 0.5 * zoom + panY) * backing.height,
+    );
     const all = draft ? [...strokes, draft] : strokes;
     renderSketch(ctx, all, width, height);
-  }, [backing, draft, strokes, width, height]);
+  }, [backing, draft, strokes, width, height, view]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     function handleWheel(event: WheelEvent) {
       const current = wheelPropsRef.current;
-      if (current.disabled || !current.onBrushSizeChange) return;
+      if (current.disabled || event.deltaY === 0) return;
+      if (event.ctrlKey || event.metaKey || current.tool === "pan") {
+        if (!current.onViewChange) return;
+        event.preventDefault();
+        const rect = canvas!.getBoundingClientRect();
+        const anchorX = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 0.5;
+        const anchorY = rect.height > 0 ? (event.clientY - rect.top) / rect.height : 0.5;
+        const factor = event.deltaY < 0 ? 1.1 : 1 / 1.1;
+        current.onViewChange(
+          zoomSketchView(current.view, current.view.zoom * factor, anchorX, anchorY),
+        );
+        return;
+      }
+      if (!current.onBrushSizeChange) return;
       event.preventDefault();
-      if (event.deltaY === 0) return;
       const magnitude = Math.max(1, Math.min(8, Math.round(Math.abs(event.deltaY) / 50)));
       const step = event.deltaY < 0 ? magnitude : -magnitude;
       const next = Math.max(1, Math.min(64, current.brushSize + step));
@@ -110,14 +150,14 @@ export function SketchCanvas({
 
   function pointFromEvent(event: React.PointerEvent<HTMLCanvasElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
-    return normalizeSketchPoint(event.clientX, event.clientY, rect);
+    return normalizeSketchPoint(event.clientX, event.clientY, rect, viewRef.current);
   }
 
   function updateCursorPosition(event: React.PointerEvent<HTMLCanvasElement>) {
     const cursor = cursorRef.current;
     const shell = shellRef.current;
     if (!cursor || !shell) return;
-    if (event.pointerType === "touch") {
+    if (event.pointerType === "touch" || tool === "pan") {
       cursor.classList.remove("is-visible");
       return;
     }
@@ -138,7 +178,22 @@ export function SketchCanvas({
 
   function handlePointerDown(event: React.PointerEvent<HTMLCanvasElement>) {
     updateCursorPosition(event);
-    if (disabled || event.button !== 0 || activePointerRef.current !== null) return;
+    if (disabled) return;
+    const isPan = event.button === 1 || (event.button === 0 && tool === "pan");
+    if (isPan) {
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      const current = viewRef.current;
+      panRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        panX: current.panX,
+        panY: current.panY,
+      };
+      return;
+    }
+    if (event.button !== 0 || activePointerRef.current !== null || tool === "pan") return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     activePointerRef.current = event.pointerId;
@@ -147,6 +202,20 @@ export function SketchCanvas({
 
   function handlePointerMove(event: React.PointerEvent<HTMLCanvasElement>) {
     updateCursorPosition(event);
+    const pan = panRef.current;
+    if (pan && pan.pointerId === event.pointerId) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const dx = rect.width > 0 ? (event.clientX - pan.startX) / rect.width : 0;
+      const dy = rect.height > 0 ? (event.clientY - pan.startY) / rect.height : 0;
+      onViewChange?.(
+        clampSketchView({
+          zoom: viewRef.current.zoom,
+          panX: pan.panX + dx,
+          panY: pan.panY + dy,
+        }),
+      );
+      return;
+    }
     if (activePointerRef.current !== event.pointerId) return;
     const current = draftRef.current;
     if (!current) return;
@@ -159,6 +228,14 @@ export function SketchCanvas({
   }
 
   function finishStroke(event: React.PointerEvent<HTMLCanvasElement>, commit: boolean) {
+    const pan = panRef.current;
+    if (pan && pan.pointerId === event.pointerId) {
+      panRef.current = null;
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+      return;
+    }
     if (activePointerRef.current !== event.pointerId) return;
     activePointerRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {

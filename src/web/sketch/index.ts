@@ -14,7 +14,12 @@ export {
   type SketchWorkflowId,
 } from "../../sketch/projects";
 
-export type SketchTool = "pen" | "erase";
+export type SketchTool = "pen" | "erase" | "pan";
+
+export type SketchView = { zoom: number; panX: number; panY: number };
+export const DEFAULT_SKETCH_VIEW: SketchView = { zoom: 1, panX: 0, panY: 0 };
+export const MIN_SKETCH_ZOOM = 1;
+export const MAX_SKETCH_ZOOM = 8;
 
 export type SketchHistory = {
   past: SketchStroke[][];
@@ -68,16 +73,57 @@ function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
+export function clampSketchView(view: SketchView): SketchView {
+  const zoom = Math.min(
+    MAX_SKETCH_ZOOM,
+    Math.max(MIN_SKETCH_ZOOM, Number.isFinite(view.zoom) ? view.zoom : 1),
+  );
+  const limit = (zoom - 1) / 2;
+  return {
+    zoom,
+    panX: Math.min(limit, Math.max(-limit, Number.isFinite(view.panX) ? view.panX : 0)),
+    panY: Math.min(limit, Math.max(-limit, Number.isFinite(view.panY) ? view.panY : 0)),
+  };
+}
+
+export function zoomSketchView(
+  view: SketchView,
+  nextZoom: number,
+  anchorX = 0.5,
+  anchorY = 0.5,
+): SketchView {
+  const current = clampSketchView(view);
+  const zoom = Math.min(
+    MAX_SKETCH_ZOOM,
+    Math.max(MIN_SKETCH_ZOOM, Number.isFinite(nextZoom) ? nextZoom : current.zoom),
+  );
+  const x = clamp01(anchorX);
+  const y = clamp01(anchorY);
+  const logicalX = (x - 0.5 - current.panX) / current.zoom + 0.5;
+  const logicalY = (y - 0.5 - current.panY) / current.zoom + 0.5;
+  return clampSketchView({
+    zoom,
+    panX: x - 0.5 - (logicalX - 0.5) * zoom,
+    panY: y - 0.5 - (logicalY - 0.5) * zoom,
+  });
+}
+
 export function normalizeSketchPoint(
   clientX: number,
   clientY: number,
   rect: Pick<DOMRect, "left" | "top" | "width" | "height">,
+  view: SketchView = DEFAULT_SKETCH_VIEW,
 ): SketchPoint {
   const width = rect.width > 0 ? rect.width : 1;
   const height = rect.height > 0 ? rect.height : 1;
+  const zoom = view.zoom > 0 ? view.zoom : 1;
+  const screenX = (clientX - rect.left) / width;
+  const screenY = (clientY - rect.top) / height;
+  const x = (screenX - 0.5 - view.panX) / zoom + 0.5;
+  const y = (screenY - 0.5 - view.panY) / zoom + 0.5;
   return {
-    x: Math.round(clamp01((clientX - rect.left) / width) * 100000) / 100000,
-    y: Math.round(clamp01((clientY - rect.top) / height) * 100000) / 100000,
+    x: Math.round(clamp01(x) * 100000) / 100000,
+    y: Math.round(clamp01(y) * 100000) / 100000,
   };
 }
 

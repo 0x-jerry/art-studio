@@ -15,7 +15,15 @@ import {
   type SketchProjectSummary,
   type SketchWorkflowId,
 } from "../../sketch/projects";
-import { sketchHasInk, type SketchTool } from "../sketch";
+import {
+  DEFAULT_SKETCH_VIEW,
+  MAX_SKETCH_ZOOM,
+  MIN_SKETCH_ZOOM,
+  sketchHasInk,
+  zoomSketchView,
+  type SketchTool,
+  type SketchView,
+} from "../sketch";
 import { useSketchGeneration } from "../sketch/useSketchGeneration";
 import { useSketchProject } from "../sketch/useSketchProject";
 import { useSketchProjects } from "../sketch/useSketchProjects";
@@ -85,6 +93,7 @@ export function DrawPage() {
 
   const [tool, setTool] = useState<SketchTool>("pen");
   const [brushSize, setBrushSize] = useState(6);
+  const [view, setView] = useState<SketchView>(DEFAULT_SKETCH_VIEW);
   const [seedText, setSeedText] = useState("");
   const [pendingDelete, setPendingDelete] = useState<SketchProjectSummary | null>(null);
 
@@ -101,6 +110,10 @@ export function DrawPage() {
   useEffect(() => {
     setOptimizeDirection("");
   }, [activeId]);
+
+  useEffect(() => {
+    setView(DEFAULT_SKETCH_VIEW);
+  }, [activeId, projectApi.width, projectApi.height]);
 
   useEffect(() => {
     setSeedText(projectApi.seed === null ? "" : String(projectApi.seed));
@@ -246,8 +259,19 @@ export function DrawPage() {
                   >
                     Eraser
                   </button>
+                  <button
+                    className={`draw-tool${tool === "pan" ? " is-active" : ""}`}
+                    type="button"
+                    aria-pressed={tool === "pan"}
+                    onClick={() => setTool("pan")}
+                  >
+                    Pan
+                  </button>
                 </div>
-                <label className="draw-brush" title="Scroll on the canvas to resize the brush">
+                <label
+                  className="draw-brush"
+                  title="Scroll on the canvas to resize the brush; Ctrl+scroll to zoom"
+                >
                   <span>Brush</span>
                   <input
                     type="range"
@@ -259,6 +283,39 @@ export function DrawPage() {
                   />
                   <span className="draw-brush-value">{brushSize}</span>
                 </label>
+                <div className="draw-zoom-group" role="group" aria-label="Canvas zoom">
+                  <button
+                    className="draw-tool"
+                    type="button"
+                    aria-label="Zoom out"
+                    disabled={view.zoom <= MIN_SKETCH_ZOOM}
+                    onClick={() =>
+                      setView((current) => zoomSketchView(current, current.zoom / 1.25))
+                    }
+                  >
+                    −
+                  </button>
+                  <span className="draw-zoom-value">{Math.round(view.zoom * 100)}%</span>
+                  <button
+                    className="draw-tool"
+                    type="button"
+                    aria-label="Zoom in"
+                    disabled={view.zoom >= MAX_SKETCH_ZOOM}
+                    onClick={() =>
+                      setView((current) => zoomSketchView(current, current.zoom * 1.25))
+                    }
+                  >
+                    +
+                  </button>
+                  <button
+                    className="button button-secondary button-small"
+                    type="button"
+                    disabled={view.zoom === 1 && view.panX === 0 && view.panY === 0}
+                    onClick={() => setView(DEFAULT_SKETCH_VIEW)}
+                  >
+                    Reset view
+                  </button>
+                </div>
                 <div className="draw-history-group">
                   <button
                     className="button button-secondary button-small"
@@ -294,7 +351,9 @@ export function DrawPage() {
                   brushSize={brushSize}
                   width={projectApi.width}
                   height={projectApi.height}
+                  view={view}
                   onStroke={projectApi.addStroke}
+                  onViewChange={setView}
                   onBrushSizeChange={setBrushSize}
                 />
               </div>

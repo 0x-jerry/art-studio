@@ -14,8 +14,9 @@ export function useSketchPromptOptimizer(input: {
   description: string;
   workflow: SketchWorkflowId;
   strokes: readonly SketchStroke[];
+  direction: string;
 }) {
-  const { projectId, description, workflow, strokes } = input;
+  const { projectId, description, workflow, strokes, direction } = input;
   const [status, setStatus] = useState<PromptOptimizerStatus>("idle");
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +36,7 @@ export function useSketchPromptOptimizer(input: {
     setStatus("idle");
     setSuggestion(null);
     setError(null);
-  }, [projectId, description, strokes, workflow]);
+  }, [projectId, description, strokes, workflow, direction]);
 
   useEffect(() => {
     return () => {
@@ -64,7 +65,13 @@ export function useSketchPromptOptimizer(input: {
     try {
       const sketchDataUrl = await exportSketchPng(strokes);
       if (controller.signal.aborted) return;
-      const next = await optimizeSketchPrompt(text, workflow, sketchDataUrl, controller.signal);
+      const next = await optimizeSketchPrompt(
+        text,
+        workflow,
+        sketchDataUrl,
+        direction.trim(),
+        controller.signal,
+      );
       if (controller.signal.aborted) return;
       setSuggestion(next);
       setStatus("ready");
@@ -75,7 +82,7 @@ export function useSketchPromptOptimizer(input: {
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null;
     }
-  }, [description, strokes, workflow]);
+  }, [description, strokes, workflow, direction]);
 
   return {
     status,

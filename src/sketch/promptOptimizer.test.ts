@@ -22,6 +22,19 @@ test("validates prompt optimization input", () => {
     description: "a cat",
     sketch,
   });
+  expect(validatePromptOptimizeInput({ description: "a cat", direction: "  warm sunset  " })).toEqual({
+    description: "a cat",
+    direction: "warm sunset",
+  });
+  expect(validatePromptOptimizeInput({ description: "a cat", direction: "   " })).toEqual({
+    description: "a cat",
+  });
+  expect(() => validatePromptOptimizeInput({ description: "x", direction: 42 })).toThrow(
+    SketchValidationError,
+  );
+  expect(() =>
+    validatePromptOptimizeInput({ description: "x", direction: "y".repeat(2001) }),
+  ).toThrow(SketchValidationError);
   expect(() => validatePromptOptimizeInput({ description: "   " })).toThrow(SketchValidationError);
   expect(() => validatePromptOptimizeInput({ description: "x", workflow: "qwen-turbo" })).toThrow(
     SketchValidationError,
@@ -40,6 +53,7 @@ test("normalizes code-fenced output and rejects empty or overly long output", ()
   expect(() => normalizeOptimizedPrompt("   ")).toThrow(PromptOptimizerError);
   expect(() => normalizeOptimizedPrompt("x".repeat(4001))).toThrow(PromptOptimizerError);
   expect(buildOptimizationSystemPrompt("dreamlite2-mobile")).toContain("DreamLite2 Mobile");
+  expect(buildOptimizationSystemPrompt("dreamlite2", "warm sunset")).toContain("warm sunset");
 });
 
 test("returns 503 without config and calls the model once with normalized output", async () => {
@@ -57,13 +71,14 @@ test("returns 503 without config and calls the model once with normalized output
     let calls = 0;
     const sketch = "data:image/png;base64,iVBORw0KGgo=";
     const result = await optimizeSketchPrompt(
-      { description: "a cat", workflow: "dreamlite2", sketch },
+      { description: "a cat", workflow: "dreamlite2", sketch, direction: "warm sunset" },
       {
         configPath: path,
         generate: async (options) => {
           calls++;
           expect(options.prompt).toBe("a cat");
           expect(options.sketch).toBe(sketch);
+          expect(options.system).toContain("warm sunset");
           expect(options.maxOutputTokens).toBe(1200);
           return { text: "```\nA fluffy cat on a sofa, soft light\n```" };
         },

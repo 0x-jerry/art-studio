@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  DEFAULT_SKETCH_HEIGHT,
-  DEFAULT_SKETCH_WIDTH,
+  DEFAULT_SKETCH_ASPECT_RATIO,
+  sketchAspectRatioDimensions,
+  type SketchAspectRatio,
   type SketchProject,
   type SketchStroke,
   type SketchWorkflowId,
@@ -23,8 +24,7 @@ type Snapshot = {
   title: string;
   description: string;
   workflow: SketchWorkflowId;
-  width: number;
-  height: number;
+  aspect_ratio: SketchAspectRatio;
   seed: number | null;
   strokes: SketchStroke[];
 };
@@ -41,8 +41,7 @@ export function useSketchProject(
   const [title, setTitleState] = useState("");
   const [description, setDescriptionState] = useState("");
   const [workflow, setWorkflowState] = useState<SketchWorkflowId>("dreamlite2");
-  const [width, setWidthState] = useState(DEFAULT_SKETCH_WIDTH);
-  const [height, setHeightState] = useState(DEFAULT_SKETCH_HEIGHT);
+  const [aspectRatio, setAspectRatioState] = useState<SketchAspectRatio>(DEFAULT_SKETCH_ASPECT_RATIO);
   const [seed, setSeedState] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -54,8 +53,7 @@ export function useSketchProject(
     title: "",
     description: "",
     workflow: "dreamlite2",
-    width: DEFAULT_SKETCH_WIDTH,
-    height: DEFAULT_SKETCH_HEIGHT,
+    aspect_ratio: DEFAULT_SKETCH_ASPECT_RATIO,
     seed: null,
     strokes: [],
   });
@@ -138,8 +136,7 @@ export function useSketchProject(
           title: snapshot.title,
           description: snapshot.description,
           workflow: snapshot.workflow,
-          width: snapshot.width,
-          height: snapshot.height,
+          aspect_ratio: snapshot.aspect_ratio,
           seed: snapshot.seed,
           strokes: snapshot.strokes,
         },
@@ -165,16 +162,14 @@ export function useSketchProject(
         title: "",
         description: "",
         workflow: "dreamlite2",
-        width: DEFAULT_SKETCH_WIDTH,
-        height: DEFAULT_SKETCH_HEIGHT,
+        aspect_ratio: DEFAULT_SKETCH_ASPECT_RATIO,
         seed: null,
         strokes: [],
       };
       setTitleState("");
       setDescriptionState("");
       setWorkflowState("dreamlite2");
-      setWidthState(DEFAULT_SKETCH_WIDTH);
-      setHeightState(DEFAULT_SKETCH_HEIGHT);
+      setAspectRatioState(DEFAULT_SKETCH_ASPECT_RATIO);
       setSeedState(null);
       setRevision(0);
       setLoading(false);
@@ -193,8 +188,7 @@ export function useSketchProject(
           title: loaded.title,
           description: loaded.description,
           workflow: loaded.workflow,
-          width: loaded.width,
-          height: loaded.height,
+          aspect_ratio: loaded.aspect_ratio,
           seed: loaded.seed,
           strokes: loaded.strokes,
         };
@@ -204,8 +198,7 @@ export function useSketchProject(
         setTitleState(loaded.title);
         setDescriptionState(loaded.description);
         setWorkflowState(loaded.workflow);
-        setWidthState(loaded.width);
-        setHeightState(loaded.height);
+        setAspectRatioState(loaded.aspect_ratio);
         setSeedState(loaded.seed);
         setRevision(loaded.revision);
         setError(null);
@@ -253,8 +246,7 @@ export function useSketchProject(
         title: snapshot.title,
         description: snapshot.description,
         workflow: snapshot.workflow,
-        width: snapshot.width,
-        height: snapshot.height,
+        aspect_ratio: snapshot.aspect_ratio,
         seed: snapshot.seed,
         strokes: snapshot.strokes,
       },
@@ -321,19 +313,10 @@ export function useSketchProject(
     [scheduleSave],
   );
 
-  const setWidth = useCallback(
-    (value: number) => {
-      setWidthState(value);
-      snapshotRef.current = { ...snapshotRef.current, width: value };
-      scheduleSave();
-    },
-    [scheduleSave],
-  );
-
-  const setHeight = useCallback(
-    (value: number) => {
-      setHeightState(value);
-      snapshotRef.current = { ...snapshotRef.current, height: value };
+  const setAspectRatio = useCallback(
+    (value: SketchAspectRatio) => {
+      setAspectRatioState(value);
+      snapshotRef.current = { ...snapshotRef.current, aspect_ratio: value };
       scheduleSave();
     },
     [scheduleSave],
@@ -353,6 +336,7 @@ export function useSketchProject(
   }, []);
 
   const hasUnsavedChanges = useCallback(() => dirtyRef.current, []);
+  const { width, height } = sketchAspectRatioDimensions(aspectRatio);
 
   return {
     project,
@@ -362,6 +346,7 @@ export function useSketchProject(
     title,
     description,
     workflow,
+    aspectRatio,
     width,
     height,
     seed,
@@ -377,8 +362,7 @@ export function useSketchProject(
     setTitle,
     setDescription,
     setWorkflow,
-    setWidth,
-    setHeight,
+    setAspectRatio,
     setSeed,
     flushSave,
     updateLatestGeneration,

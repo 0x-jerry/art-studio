@@ -245,9 +245,7 @@
 
 .sketch-canvas-shell {
   position: relative;
-  width: 100%;
-  max-width: 760px;
-  aspect-ratio: 1;
+  max-width: 100%;
   overflow: hidden;
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
@@ -534,11 +532,6 @@
   outline-offset: 1px;
 }
 
-.draw-size-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 8px;
-}
 
 .draw-hint {
   margin: -4px 0 0;

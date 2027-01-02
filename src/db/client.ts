@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { sanitizeTranscript } from "../chat/transcript";
 import { env } from "../env";
+import { closestSketchAspectRatio } from "../sketch/projects";
 
 const dbPath = env.DATABASE_PATH;
 mkdirSync(dirname(dbPath), { recursive: true });
@@ -38,6 +39,7 @@ db.run(`
     title TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     workflow TEXT NOT NULL CHECK (workflow IN ('dreamlite2', 'dreamlite2-mobile')),
+    aspect_ratio TEXT NOT NULL DEFAULT '1:1',
     width INTEGER NOT NULL DEFAULT 1024,
     height INTEGER NOT NULL DEFAULT 1024,
     seed INTEGER,
@@ -58,6 +60,18 @@ function ensureSketchProjectColumns(): void {
   }
   if (!names.has("seed")) {
     db.run("ALTER TABLE sketch_projects ADD COLUMN seed INTEGER");
+  }
+  if (!names.has("aspect_ratio")) {
+    db.run("ALTER TABLE sketch_projects ADD COLUMN aspect_ratio TEXT NOT NULL DEFAULT '1:1'");
+    const rows = db.query("SELECT id, width, height FROM sketch_projects").all() as {
+      id: string;
+      width: number;
+      height: number;
+    }[];
+    const update = db.query("UPDATE sketch_projects SET aspect_ratio = ? WHERE id = ?");
+    for (const row of rows) {
+      update.run(closestSketchAspectRatio(row.width, row.height), row.id);
+    }
   }
 }
 ensureSketchProjectColumns();

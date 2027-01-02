@@ -1,4 +1,5 @@
 import type {
+  SketchAspectRatio,
   SketchProject,
   SketchProjectDetail,
   SketchProjectSummary,
@@ -42,8 +43,7 @@ export async function saveSketchProject(
     title: string;
     description: string;
     workflow: SketchWorkflowId;
-    width: number;
-    height: number;
+    aspect_ratio: SketchAspectRatio;
     seed: number | null;
     strokes: SketchStroke[];
   },

@@ -1,8 +1,11 @@
 import { db } from "./client";
 import {
+  closestSketchAspectRatio,
   DEFAULT_SKETCH_TITLE,
+  isSketchAspectRatio,
   normalizeSketchProjectInput,
   parseStoredStrokes,
+  sketchAspectRatioDimensions,
   type SketchProject,
   type SketchProjectDetail,
   type SketchProjectRow,
@@ -11,13 +14,18 @@ import {
 import { getLatestSketchGeneration } from "./sketchGenerations";
 
 function toProject(row: SketchProjectRow): SketchProject {
+  const aspect_ratio = isSketchAspectRatio(row.aspect_ratio)
+    ? row.aspect_ratio
+    : closestSketchAspectRatio(row.width, row.height);
+  const { width, height } = sketchAspectRatioDimensions(aspect_ratio);
   return {
     id: row.id,
     title: row.title,
     description: row.description,
     workflow: row.workflow as SketchProject["workflow"],
-    width: row.width,
-    height: row.height,
+    aspect_ratio,
+    width,
+    height,
     seed: row.seed,
     strokes: parseStoredStrokes(row.strokes),
     revision: row.revision,
@@ -45,7 +53,7 @@ function toSummary(row: SketchProjectRow): SketchProjectSummary {
 export function listSketchProjects(): SketchProjectSummary[] {
   const rows = db
     .query(
-      `SELECT id, title, description, workflow, width, height, seed, strokes, revision, created_at, updated_at
+      `SELECT id, title, description, workflow, aspect_ratio, width, height, seed, strokes, revision, created_at, updated_at
        FROM sketch_projects
        ORDER BY updated_at DESC, rowid DESC`,
     )
@@ -70,13 +78,14 @@ export function createSketchProject(input: unknown): SketchProject {
   const now = nextTimestamp();
   db.query(
     `INSERT INTO sketch_projects
-      (id, title, description, workflow, width, height, seed, strokes, revision, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+      (id, title, description, workflow, aspect_ratio, width, height, seed, strokes, revision, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
   ).run(
     id,
     normalized.title || DEFAULT_SKETCH_TITLE,
     normalized.description,
     normalized.workflow,
+    normalized.aspect_ratio,
     normalized.width,
     normalized.height,
     normalized.seed,
@@ -95,6 +104,7 @@ export function updateSketchProject(id: string, input: unknown): SketchProject |
     normalized.title === existing.title &&
     normalized.description === existing.description &&
     normalized.workflow === existing.workflow &&
+    normalized.aspect_ratio === existing.aspect_ratio &&
     normalized.width === existing.width &&
     normalized.height === existing.height &&
     normalized.seed === existing.seed &&
@@ -103,13 +113,14 @@ export function updateSketchProject(id: string, input: unknown): SketchProject |
   const now = nextTimestamp();
   db.query(
     `UPDATE sketch_projects
-     SET title = ?, description = ?, workflow = ?, width = ?, height = ?, seed = ?, strokes = ?,
+     SET title = ?, description = ?, workflow = ?, aspect_ratio = ?, width = ?, height = ?, seed = ?, strokes = ?,
          revision = revision + 1, updated_at = ?
      WHERE id = ?`,
   ).run(
     normalized.title,
     normalized.description,
     normalized.workflow,
+    normalized.aspect_ratio,
     normalized.width,
     normalized.height,
     normalized.seed,

@@ -10,6 +10,18 @@ export type SketchStroke = {
 export type SketchWorkflowId = "dreamlite2" | "dreamlite2-mobile";
 export const SKETCH_WORKFLOWS: readonly SketchWorkflowId[] = ["dreamlite2", "dreamlite2-mobile"];
 export const DEFAULT_SKETCH_TITLE = "Untitled sketch";
+export const SKETCH_ASPECT_RATIOS = [
+  { id: "1:1", width: 1024, height: 1024 },
+  { id: "4:3", width: 1024, height: 768 },
+  { id: "3:4", width: 768, height: 1024 },
+  { id: "3:2", width: 1152, height: 768 },
+  { id: "2:3", width: 768, height: 1152 },
+  { id: "16:9", width: 1280, height: 720 },
+  { id: "9:16", width: 720, height: 1280 },
+  { id: "21:9", width: 1344, height: 576 },
+] as const;
+export type SketchAspectRatio = (typeof SKETCH_ASPECT_RATIOS)[number]["id"];
+export const DEFAULT_SKETCH_ASPECT_RATIO: SketchAspectRatio = "1:1";
 export const DEFAULT_SKETCH_WIDTH = 1024;
 export const DEFAULT_SKETCH_HEIGHT = 1024;
 export const MIN_SKETCH_SIZE = 16;
@@ -27,6 +39,7 @@ export type SketchProject = {
   title: string;
   description: string;
   workflow: SketchWorkflowId;
+  aspect_ratio: SketchAspectRatio;
   width: number;
   height: number;
   seed: number | null;
@@ -48,6 +61,7 @@ export type SketchProjectRow = {
   title: string;
   description: string;
   workflow: string;
+  aspect_ratio: string;
   width: number;
   height: number;
   seed: number | null;
@@ -62,6 +76,36 @@ export class SketchConflictError extends Error {}
 
 export function isSketchWorkflow(value: unknown): value is SketchWorkflowId {
   return typeof value === "string" && (SKETCH_WORKFLOWS as readonly string[]).includes(value);
+}
+
+export function isSketchAspectRatio(value: unknown): value is SketchAspectRatio {
+  return (
+    typeof value === "string" &&
+    (SKETCH_ASPECT_RATIOS as readonly { id: string }[]).some((ratio) => ratio.id === value)
+  );
+}
+
+export function sketchAspectRatioDimensions(aspectRatio: SketchAspectRatio): {
+  width: number;
+  height: number;
+} {
+  const ratio = SKETCH_ASPECT_RATIOS.find((item) => item.id === aspectRatio) ?? SKETCH_ASPECT_RATIOS[0];
+  return { width: ratio.width, height: ratio.height };
+}
+
+export function closestSketchAspectRatio(width: number, height: number): SketchAspectRatio {
+  if (width <= 0 || height <= 0) return DEFAULT_SKETCH_ASPECT_RATIO;
+  const target = width / height;
+  let closest: SketchAspectRatio = SKETCH_ASPECT_RATIOS[0].id;
+  let smallestDiff = Number.POSITIVE_INFINITY;
+  for (const ratio of SKETCH_ASPECT_RATIOS) {
+    const diff = Math.abs(ratio.width / ratio.height - target);
+    if (diff < smallestDiff) {
+      smallestDiff = diff;
+      closest = ratio.id;
+    }
+  }
+  return closest;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -138,27 +182,12 @@ export function parseStoredStrokes(value: string): SketchStroke[] {
   }
 }
 
-function readSketchDimension(value: unknown, field: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value)) {
-    throw new SketchValidationError(`${field} must be an integer`);
-  }
-  if (value < MIN_SKETCH_SIZE || value > MAX_SKETCH_SIZE) {
-    throw new SketchValidationError(
-      `${field} must be between ${MIN_SKETCH_SIZE} and ${MAX_SKETCH_SIZE}`,
-    );
-  }
-  if (value % 16 !== 0) {
-    throw new SketchValidationError(`${field} must be a multiple of 16`);
-  }
-  return value;
-}
-
 export function normalizeSketchProjectInput(
   input: unknown,
   existing?: SketchProject,
 ): Pick<
   SketchProject,
-  "title" | "description" | "workflow" | "width" | "height" | "seed" | "strokes"
+  "title" | "description" | "workflow" | "aspect_ratio" | "width" | "height" | "seed" | "strokes"
 > {
   if (!isRecord(input)) throw new SketchValidationError("Request body must be a JSON object");
 
@@ -193,15 +222,16 @@ export function normalizeSketchProjectInput(
     workflow = input.workflow;
   }
 
-  let width = existing?.width ?? DEFAULT_SKETCH_WIDTH;
-  if (input.width !== undefined) {
-    width = readSketchDimension(input.width, "width");
+  let aspect_ratio = existing?.aspect_ratio ?? DEFAULT_SKETCH_ASPECT_RATIO;
+  if (input.aspect_ratio !== undefined) {
+    if (!isSketchAspectRatio(input.aspect_ratio)) {
+      throw new SketchValidationError(
+        `aspect_ratio must be one of ${SKETCH_ASPECT_RATIOS.map((ratio) => ratio.id).join(", ")}`,
+      );
+    }
+    aspect_ratio = input.aspect_ratio;
   }
-
-  let height = existing?.height ?? DEFAULT_SKETCH_HEIGHT;
-  if (input.height !== undefined) {
-    height = readSketchDimension(input.height, "height");
-  }
+  const { width, height } = sketchAspectRatioDimensions(aspect_ratio);
 
   let seed = existing?.seed ?? null;
   if (input.seed !== undefined) {
@@ -224,5 +254,5 @@ export function normalizeSketchProjectInput(
       ? normalizeSketchStrokes(input.strokes)
       : existing?.strokes ?? [];
 
-  return { title, description, workflow, width, height, seed, strokes };
+  return { title, description, workflow, aspect_ratio, width, height, seed, strokes };
 }

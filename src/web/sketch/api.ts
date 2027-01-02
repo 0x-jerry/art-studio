@@ -54,12 +54,18 @@ export async function optimizeSketchPrompt(
   description: string,
   workflow: SketchWorkflowId,
   sketchDataUrl: string,
+  direction: string,
   signal?: AbortSignal,
 ): Promise<string> {
   const response = await fetch("/api/sketch/optimize-prompt", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ description, workflow, sketch: sketchDataUrl }),
+    body: JSON.stringify({
+      description,
+      workflow,
+      sketch: sketchDataUrl,
+      ...(direction ? { direction } : {}),
+    }),
     signal,
   });
   if (!response.ok) {

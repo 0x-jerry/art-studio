@@ -14,6 +14,7 @@ import {
 } from "./projects";
 
 export const MAX_OPTIMIZED_PROMPT = 4000;
+export const MAX_OPTIMIZATION_DIRECTION = 2000;
 const MAX_SKETCH_BYTES = 20 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 30_000;
 const PNG_DATA_URL = /^data:image\/png;base64,([A-Za-z0-9+/=\s]+)$/i;
@@ -32,6 +33,7 @@ export type PromptOptimizeInput = {
   description: string;
   workflow?: SketchWorkflowId;
   sketch?: string;
+  direction?: string;
 };
 
 export type PromptGenerateFn = (options: {
@@ -92,20 +94,41 @@ export function validatePromptOptimizeInput(body: unknown): PromptOptimizeInput 
     throw new SketchValidationError("workflow must be dreamlite2 or dreamlite2-mobile");
   }
   const sketch = normalizeSketchDataUrl(body.sketch);
+  let direction: string | undefined;
+  if (body.direction !== undefined && body.direction !== null) {
+    if (typeof body.direction !== "string") {
+      throw new SketchValidationError("direction must be a string");
+    }
+    direction = body.direction.trim() || undefined;
+    if (direction && direction.length > MAX_OPTIMIZATION_DIRECTION) {
+      throw new SketchValidationError(
+        `direction must be at most ${MAX_OPTIMIZATION_DIRECTION} characters`,
+      );
+    }
+  }
   return {
     description,
     ...(isSketchWorkflow(body.workflow) ? { workflow: body.workflow } : {}),
     ...(sketch ? { sketch } : {}),
+    ...(direction ? { direction } : {}),
   };
 }
 
-export function buildOptimizationSystemPrompt(workflow?: SketchWorkflowId): string {
+export function buildOptimizationSystemPrompt(
+  workflow?: SketchWorkflowId,
+  direction?: string,
+): string {
   const model = workflow === "dreamlite2-mobile" ? "DreamLite2 Mobile" : "DreamLite2";
   return [
     `You rewrite a user's rough idea into one detailed image-generation prompt for ${model}.`,
     "The user may attach a hand-drawn sketch image together with the rough description. When a sketch is provided, inspect it and preserve its subject, composition, pose, shapes, and layout; use the description to clarify details.",
     "The generated image will be made from the sketch, so do not invent unrelated subjects or change the composition.",
     "Add useful visual details such as materials, colors, lighting, style, background, and quality cues, but do not invent unrelated subjects or change the aspect ratio.",
+    ...(direction
+      ? [
+          `The user also gave this optimization direction; follow it unless it conflicts with the rules above: ${direction}`,
+        ]
+      : []),
     "Reply with only the prompt text. Do not use Markdown, code fences, quotes, labels, or explanations.",
     "Write in the same language as the user's description unless the description explicitly asks for another language.",
     "Keep the result concise and under about 2000 characters.",
@@ -182,7 +205,7 @@ export async function optimizeSketchPrompt(
   try {
     const result = await generate({
       model: createChatModel(config),
-      system: buildOptimizationSystemPrompt(input.workflow),
+      system: buildOptimizationSystemPrompt(input.workflow, input.direction),
       prompt: input.description,
       ...(input.sketch ? { sketch: input.sketch } : {}),
       abortSignal: signal,

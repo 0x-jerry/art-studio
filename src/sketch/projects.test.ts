@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import {
+  closestSketchAspectRatio,
+  DEFAULT_SKETCH_ASPECT_RATIO,
   DEFAULT_SKETCH_HEIGHT,
   DEFAULT_SKETCH_TITLE,
   DEFAULT_SKETCH_WIDTH,
@@ -45,6 +47,7 @@ test("applies defaults and validates project fields", () => {
     title: DEFAULT_SKETCH_TITLE,
     description: "",
     workflow: "dreamlite2",
+    aspect_ratio: DEFAULT_SKETCH_ASPECT_RATIO,
     width: DEFAULT_SKETCH_WIDTH,
     height: DEFAULT_SKETCH_HEIGHT,
     seed: null,
@@ -59,12 +62,12 @@ test("applies defaults and validates project fields", () => {
     }),
   ).toMatchObject({ title: "My sketch", description: "a cat", workflow: "dreamlite2-mobile" });
   expect(
-    normalizeSketchProjectInput({ width: 768, height: 1280, seed: 42 }),
-  ).toMatchObject({ width: 768, height: 1280, seed: 42 });
+    normalizeSketchProjectInput({ aspect_ratio: "9:16", seed: 42 }),
+  ).toMatchObject({ aspect_ratio: "9:16", width: 720, height: 1280, seed: 42 });
   expect(normalizeSketchProjectInput({ seed: null })).toMatchObject({ seed: null });
   expect(() => normalizeSketchProjectInput({ workflow: "qwen-turbo" })).toThrow(SketchValidationError);
-  expect(() => normalizeSketchProjectInput({ width: 1000 })).toThrow(SketchValidationError);
-  expect(() => normalizeSketchProjectInput({ height: 8 })).toThrow(SketchValidationError);
+  expect(() => normalizeSketchProjectInput({ aspect_ratio: "5:4" })).toThrow(SketchValidationError);
+  expect(closestSketchAspectRatio(768, 1280)).toBe("9:16");
   expect(() => normalizeSketchProjectInput({ seed: -1 })).toThrow(SketchValidationError);
   expect(() => normalizeSketchProjectInput({ title: "x".repeat(121) })).toThrow(SketchValidationError);
   expect(() =>

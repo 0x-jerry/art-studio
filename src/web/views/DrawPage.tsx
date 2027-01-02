@@ -8,7 +8,13 @@ import { Topbar } from "../components/Topbar";
 import { useAppChrome } from "../hooks/useAppChrome";
 import { useLlmConfig } from "../hooks/useLlmConfig";
 import { useWorkflows } from "../hooks/useWorkflows";
-import { SKETCH_WORKFLOWS, type SketchProjectSummary, type SketchWorkflowId } from "../../sketch/projects";
+import {
+  SKETCH_ASPECT_RATIOS,
+  SKETCH_WORKFLOWS,
+  type SketchAspectRatio,
+  type SketchProjectSummary,
+  type SketchWorkflowId,
+} from "../../sketch/projects";
 import { sketchHasInk, type SketchTool } from "../sketch";
 import { useSketchGeneration } from "../sketch/useSketchGeneration";
 import { useSketchProject } from "../sketch/useSketchProject";
@@ -19,6 +25,7 @@ const WORKFLOW_LABELS: Record<SketchWorkflowId, string> = {
   dreamlite2: "DreamLite2 Base",
   "dreamlite2-mobile": "DreamLite2 Mobile",
 };
+
 
 
 export function DrawPage() {
@@ -67,17 +74,17 @@ export function DrawPage() {
     flushSave: projectApi.flushSave,
     onGenerationChange: projectApi.updateLatestGeneration,
   });
+  const [optimizeDirection, setOptimizeDirection] = useState("");
   const optimizer = useSketchPromptOptimizer({
     projectId: activeId,
     description: projectApi.description,
     workflow: projectApi.workflow,
     strokes: projectApi.strokes,
+    direction: optimizeDirection,
   });
 
   const [tool, setTool] = useState<SketchTool>("pen");
   const [brushSize, setBrushSize] = useState(6);
-  const [widthText, setWidthText] = useState("1024");
-  const [heightText, setHeightText] = useState("1024");
   const [seedText, setSeedText] = useState("");
   const [pendingDelete, setPendingDelete] = useState<SketchProjectSummary | null>(null);
 
@@ -92,12 +99,8 @@ export function DrawPage() {
   const hasInk = useMemo(() => sketchHasInk(projectApi.strokes), [projectApi.strokes]);
 
   useEffect(() => {
-    setWidthText(String(projectApi.width));
-  }, [projectApi.project?.id, projectApi.width]);
-
-  useEffect(() => {
-    setHeightText(String(projectApi.height));
-  }, [projectApi.project?.id, projectApi.height]);
+    setOptimizeDirection("");
+  }, [activeId]);
 
   useEffect(() => {
     setSeedText(projectApi.seed === null ? "" : String(projectApi.seed));
@@ -105,6 +108,10 @@ export function DrawPage() {
   const workflowOptions = SKETCH_WORKFLOWS.map((id) => ({
     value: id,
     label: workflowMap.get(id)?.name ?? WORKFLOW_LABELS[id],
+  }));
+  const aspectRatioOptions = SKETCH_ASPECT_RATIOS.map((ratio) => ({
+    value: ratio.id,
+    label: `${ratio.id} (${ratio.width} × ${ratio.height})`,
   }));
   const activeWorkflowLabel =
     workflowMap.get(projectApi.workflow)?.name ?? WORKFLOW_LABELS[projectApi.workflow];
@@ -285,6 +292,8 @@ export function DrawPage() {
                   strokes={projectApi.strokes}
                   tool={tool}
                   brushSize={brushSize}
+                  width={projectApi.width}
+                  height={projectApi.height}
                   onStroke={projectApi.addStroke}
                   onBrushSizeChange={setBrushSize}
                 />
@@ -370,6 +379,21 @@ export function DrawPage() {
                     onChange={(event) => projectApi.setTitle(event.target.value)}
                   />
                 </label>
+                <div className="draw-field">
+                  <span>Aspect ratio</span>
+                  <SelectMenu
+                    className="draw-workflow-trigger"
+                    ariaLabel="Aspect ratio"
+                    value={projectApi.aspectRatio}
+                    options={aspectRatioOptions}
+                    maxWidth={320}
+                    onChange={(value) => projectApi.setAspectRatio(value as SketchAspectRatio)}
+                  />
+                </div>
+                <p className="draw-hint">
+                  Output size: {projectApi.width} × {projectApi.height}. DreamLite2 snaps edits to
+                  the nearest supported size bucket.
+                </p>
                 <label className="draw-field">
                   <span>Description</span>
                   <textarea
@@ -378,6 +402,16 @@ export function DrawPage() {
                     maxLength={9000}
                     placeholder="Describe the scene, style, colors and lighting..."
                     onChange={(event) => projectApi.setDescription(event.target.value)}
+                  />
+                </label>
+                <label className="draw-field">
+                  <span>Optimization direction (optional)</span>
+                  <input
+                    type="text"
+                    value={optimizeDirection}
+                    maxLength={2000}
+                    placeholder="Hints for the LLM, e.g. warm sunset lighting, photorealistic"
+                    onChange={(event) => setOptimizeDirection(event.target.value)}
                   />
                 </label>
                 <div className="draw-optimize-row">
@@ -442,60 +476,6 @@ export function DrawPage() {
                     onChange={projectApi.setWorkflow}
                   />
                 </div>
-                <div className="draw-size-grid">
-                  <label className="draw-field">
-                    <span>Width</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={widthText}
-                      placeholder="1024"
-                      onChange={(event) => {
-                        const next = event.target.value.trim();
-                        setWidthText(event.target.value);
-                        const value = Number(next);
-                        if (
-                          next !== "" &&
-                          Number.isInteger(value) &&
-                          value >= 16 &&
-                          value <= 4096 &&
-                          value % 16 === 0
-                        ) {
-                          projectApi.setWidth(value);
-                        }
-                      }}
-                      onBlur={() => setWidthText(String(projectApi.width))}
-                    />
-                  </label>
-                  <label className="draw-field">
-                    <span>Height</span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={heightText}
-                      placeholder="1024"
-                      onChange={(event) => {
-                        const next = event.target.value.trim();
-                        setHeightText(event.target.value);
-                        const value = Number(next);
-                        if (
-                          next !== "" &&
-                          Number.isInteger(value) &&
-                          value >= 16 &&
-                          value <= 4096 &&
-                          value % 16 === 0
-                        ) {
-                          projectApi.setHeight(value);
-                        }
-                      }}
-                      onBlur={() => setHeightText(String(projectApi.height))}
-                    />
-                  </label>
-                </div>
-                <p className="draw-hint">
-                  Width and height must be multiples of 16. DreamLite2 snaps edits to the nearest
-                  supported size bucket.
-                </p>
                 <label className="draw-field">
                   <span>Seed</span>
                   <input

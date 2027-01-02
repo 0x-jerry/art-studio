@@ -12,6 +12,8 @@ export type SketchCanvasProps = {
   strokes: readonly SketchStroke[];
   tool: SketchTool;
   brushSize: number;
+  width?: number;
+  height?: number;
   disabled?: boolean;
   onStroke: (stroke: SketchStroke) => void;
   onBrushSizeChange?: (size: number) => void;
@@ -21,6 +23,8 @@ export function SketchCanvas({
   strokes,
   tool,
   brushSize,
+  width = LOGICAL_SIZE,
+  height = width,
   disabled = false,
   onStroke,
   onBrushSizeChange,
@@ -31,7 +35,7 @@ export function SketchCanvas({
   const draftRef = useRef<SketchStroke | null>(null);
   const activePointerRef = useRef<number | null>(null);
   const [draft, setDraft] = useState<SketchStroke | null>(null);
-  const [backing, setBacking] = useState(LOGICAL_SIZE);
+  const [backing, setBacking] = useState({ width: LOGICAL_SIZE, height: LOGICAL_SIZE });
   const wheelPropsRef = useRef({ brushSize, disabled, onBrushSizeChange });
   wheelPropsRef.current = { brushSize, disabled, onBrushSizeChange };
 
@@ -41,9 +45,13 @@ export function SketchCanvas({
     function updateBacking() {
       const rect = canvas!.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const width = rect.width > 0 ? rect.width : 512;
-      const next = Math.max(512, Math.min(2048, Math.round(width * dpr)));
-      setBacking((previous) => (previous === next ? previous : next));
+      const nextWidth = Math.max(256, Math.min(2048, Math.round((rect.width || 512) * dpr)));
+      const nextHeight = Math.max(256, Math.min(2048, Math.round((rect.height || 512) * dpr)));
+      setBacking((previous) =>
+        previous.width === nextWidth && previous.height === nextHeight
+          ? previous
+          : { width: nextWidth, height: nextHeight },
+      );
     }
     updateBacking();
     const observer = new ResizeObserver(updateBacking);
@@ -60,10 +68,10 @@ export function SketchCanvas({
     const cursor = cursorRef.current;
     if (!canvas || !cursor) return;
     const rect = canvas.getBoundingClientRect();
-    const diameter = Math.max(1, brushSize * (rect.width / LOGICAL_SIZE));
+    const diameter = Math.max(1, brushSize * (Math.min(rect.width, rect.height) / LOGICAL_SIZE));
     cursor.style.width = `${diameter}px`;
     cursor.style.height = `${diameter}px`;
-  }, [backing, brushSize]);
+  }, [backing, brushSize, width, height]);
 
   useEffect(() => {
     if (disabled) cursorRef.current?.classList.remove("is-visible");
@@ -72,17 +80,16 @@ export function SketchCanvas({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    if (canvas.width !== backing || canvas.height !== backing) {
-      canvas.width = backing;
-      canvas.height = backing;
+    if (canvas.width !== backing.width || canvas.height !== backing.height) {
+      canvas.width = backing.width;
+      canvas.height = backing.height;
     }
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const scale = backing / LOGICAL_SIZE;
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.setTransform(backing.width / width, 0, 0, backing.height / height, 0, 0);
     const all = draft ? [...strokes, draft] : strokes;
-    renderSketch(ctx, all, LOGICAL_SIZE, LOGICAL_SIZE);
-  }, [backing, draft, strokes]);
+    renderSketch(ctx, all, width, height);
+  }, [backing, draft, strokes, width, height]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -163,7 +170,14 @@ export function SketchCanvas({
   }
 
   return (
-    <div ref={shellRef} className="sketch-canvas-shell">
+    <div
+      ref={shellRef}
+      className="sketch-canvas-shell"
+      style={{
+        aspectRatio: `${width} / ${height}`,
+        width: `min(760px, 100%, calc(68vh * ${width / height}))`,
+      }}
+    >
       <canvas
         ref={canvasRef}
         className="sketch-canvas"

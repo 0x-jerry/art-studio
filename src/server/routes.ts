@@ -1,19 +1,31 @@
 import { join } from "node:path";
 import { getComfyStatus, startComfyServer, stopComfyServer } from "../comfyui/server";
 import {
+  createSketchProject,
   deleteGenerations,
+  deleteSketchProject,
   getGeneration,
+  getSketchGeneration,
+  getSketchProjectDetail,
   isValidGenerationDay,
   listGenerations,
+  listSketchProjects,
+  updateSketchProject,
 } from "../db";
 import { env } from "../env";
-import { submitGeneration } from "../generations";
+import { submitGeneration, submitSketchGeneration } from "../generations";
 import { compressImage, imageContentType, parseImageFormat, parseImageQuality } from "../images";
 import { isSafeFilename, isVideoFilename, parseRangeHeader } from "../media";
 import type { GenerateInput } from "../types";
 import { listWorkflows } from "../workflows";
 import { ValidationError } from "../workflows/params";
+import { SketchConflictError, SketchValidationError } from "../sketch/projects";
+import {
+  optimizeSketchPrompt,
+  PromptOptimizerError,
+} from "../sketch/promptOptimizer";
 import { chatFallback, chatRoutes } from "./chatRoutes";
+import { forbiddenResponse, isSameOrigin } from "./origin";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -150,6 +162,97 @@ export const apiRoutes = {
         );
       }
     }),
+  },
+  "/api/sketch/projects": {
+    GET: api(() => json({ projects: listSketchProjects() })),
+    POST: api(async (req) => {
+      const body = await readJsonObject(req);
+      if (!body) return json({ error: "Request body must be valid JSON" }, 400);
+      try {
+        return json(createSketchProject(body), 201);
+      } catch (error) {
+        if (error instanceof SketchValidationError) return json({ error: error.message }, 400);
+        throw error;
+      }
+    }),
+  },
+
+  "/api/sketch/projects/:id": {
+    GET: api((req) => {
+      const detail = getSketchProjectDetail(req.params.id);
+      if (!detail) return json({ error: "Sketch project not found" }, 404);
+      return json(detail);
+    }),
+    PUT: api(async (req) => {
+      const body = await readJsonObject(req);
+      if (!body) return json({ error: "Request body must be valid JSON" }, 400);
+      try {
+        const project = updateSketchProject(req.params.id, body);
+        if (!project) return json({ error: "Sketch project not found" }, 404);
+        return json(project);
+      } catch (error) {
+        if (error instanceof SketchValidationError) return json({ error: error.message }, 400);
+        throw error;
+      }
+    }),
+    DELETE: api((req) => {
+      if (!deleteSketchProject(req.params.id)) {
+        return json({ error: "Sketch project not found" }, 404);
+      }
+      return json({ deleted: true });
+    }),
+  },
+
+  "/api/sketch/generate": {
+    POST: api(async (req) => {
+      const body = await readJsonObject(req);
+      if (!body) return json({ error: "Request body must be valid JSON" }, 400);
+      try {
+        const generation = await submitSketchGeneration(body as GenerateInput);
+        return json(generation, 202, {
+          Location: `/api/sketch/generations/${generation.id}`,
+        });
+      } catch (error) {
+        if (error instanceof SketchConflictError) return json({ error: error.message }, 409);
+        if (error instanceof ValidationError) return json({ error: error.message }, 400);
+        return json(
+          { error: error instanceof Error ? error.message : "Failed to queue sketch generation" },
+          502,
+        );
+      }
+    }),
+  },
+
+  "/api/sketch/generations/:id": {
+    GET: api((req) => {
+      const generation = getSketchGeneration(req.params.id);
+      if (!generation) return json({ error: "Sketch generation not found" }, 404);
+      return json(generation);
+    }),
+  },
+
+  "/api/sketch/optimize-prompt": {
+    POST: (async (req) => {
+      if (!isSameOrigin(req)) return forbiddenResponse();
+      console.log(`${req.method} ${new URL(req.url).pathname}`);
+      const localJson = (data: unknown, status = 200) =>
+        Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+      const body = await readJsonObject(req);
+      if (!body) return localJson({ error: "Request body must be valid JSON" }, 400);
+      try {
+        const result = await optimizeSketchPrompt(body, { signal: req.signal });
+        return localJson(result);
+      } catch (error) {
+        if (error instanceof SketchValidationError) {
+          return localJson({ error: error.message }, 400);
+        }
+        if (error instanceof PromptOptimizerError) {
+          return localJson({ error: error.message }, error.status);
+        }
+        console.error(error);
+        return localJson({ error: "Internal server error" }, 500);
+      }
+    }) as Handler,
   },
 
   "/api/image": {

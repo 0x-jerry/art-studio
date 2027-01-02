@@ -24,6 +24,14 @@ const server = Bun.serve({
     "/chat/": {
       GET: () => new Response(null, { status: 308, headers: { Location: "/chat" } }),
     },
+    "/draw": indexHtml,
+    "/draw/": {
+      GET: () => new Response(null, { status: 308, headers: { Location: "/draw" } }),
+    },
+    "/settings": indexHtml,
+    "/settings/": {
+      GET: () => new Response(null, { status: 308, headers: { Location: "/settings" } }),
+    },
     ...apiRoutes,
     "/api/shutdown": {
       POST: () => {

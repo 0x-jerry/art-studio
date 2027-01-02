@@ -29,6 +29,8 @@ export type GenerationImage = StoredGenerationImage & {
 export type Generation = {
   id: string;
   prompt_id: string | null;
+  project_id?: string;
+  project_revision?: number;
   workflow: string;
   prompt: string;
   negative_prompt: string;
@@ -52,6 +54,8 @@ export type Generation = {
 export type GenerationRow = {
   id: string;
   prompt_id: string | null;
+  project_id?: string | null;
+  project_revision?: number | null;
   workflow: string;
   prompt: string;
   negative_prompt: string;

@@ -1,8 +1,8 @@
 import type { Generation } from "../types";
+import { submitGenerationRequest, waitForGeneration } from "../generation/api";
 import { exportMaskPng, maskCanvasSize, type MaskStroke } from "./index";
 
 const MAX_ASSET_BYTES = 20 * 1024 * 1024;
-const POLL_INTERVAL_MS = 1000;
 
 export type MaskEditPayload = {
   workflow: string;
@@ -70,22 +70,7 @@ export async function submitMaskEdit(input: {
     sourceDataUrl,
     maskDataUrl,
   });
-  const submitted = await fetch("/api/generate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    signal: input.signal,
-  });
-  const data = (await submitted.json().catch(() => null)) as
-    | (Generation & { error?: string })
-    | null;
-  if (!submitted.ok) {
-    throw new Error(data?.error ?? "Failed to queue mask edit");
-  }
-  if (!data || typeof data.id !== "string") {
-    throw new Error("Server returned an invalid generation");
-  }
-  return data;
+  return submitGenerationRequest(payload, { signal: input.signal });
 }
 
 export async function waitForMaskGeneration(
@@ -93,21 +78,5 @@ export async function waitForMaskGeneration(
   onUpdate: (generation: Generation) => void,
   signal?: AbortSignal,
 ): Promise<Generation> {
-  while (true) {
-    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-    const response = await fetch(`/api/generations/${encodeURIComponent(id)}`, {
-      cache: "no-store",
-      signal,
-    });
-    if (!response.ok) {
-      const data = (await response.json().catch(() => null)) as { error?: string } | null;
-      throw new Error(data?.error ?? "Failed to read generation status");
-    }
-    const generation = (await response.json()) as Generation;
-    onUpdate(generation);
-    if (generation.status === "completed" || generation.status === "failed") {
-      return generation;
-    }
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-  }
+  return waitForGeneration(id, onUpdate, signal);
 }

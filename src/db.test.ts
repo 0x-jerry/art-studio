@@ -24,6 +24,14 @@ test("history filters by day, paginates and deletes", async () => {
     getChatConversation,
     listChatConversations,
     saveChatConversation,
+    createSketchProject,
+    deleteSketchProject,
+    getSketchGeneration,
+    getSketchProject,
+    getSketchProjectDetail,
+    listSketchProjects,
+    sketchGenerationStore,
+    updateSketchProject,
   } = await import("./db");
 
   try {
@@ -190,6 +198,76 @@ test("history filters by day, paginates and deletes", async () => {
     expect(deleteChatConversation("chat-1")).toBe(true);
     expect(deleteChatConversation("chat-1")).toBe(false);
     expect(listChatConversations().map((item) => item.id)).toEqual(["chat-stream", "chat-2"]);
+
+    const firstSketch = createSketchProject({
+      title: "First",
+      description: "cat",
+      strokes: [{ mode: "pen", width: 6, points: [{ x: 0.1, y: 0.2 }] }],
+    });
+    const secondSketch = createSketchProject({ title: "Second", workflow: "dreamlite2-mobile" });
+    expect(firstSketch.revision).toBe(1);
+    expect(listSketchProjects().map((project) => project.id)).toEqual([
+      secondSketch.id,
+      firstSketch.id,
+    ]);
+
+    const unchangedSketch = updateSketchProject(firstSketch.id, {
+      title: firstSketch.title,
+      description: firstSketch.description,
+      workflow: firstSketch.workflow,
+      strokes: firstSketch.strokes,
+    });
+    expect(unchangedSketch?.revision).toBe(1);
+
+    const updatedSketch = updateSketchProject(firstSketch.id, {
+      description: "a cat on a sofa",
+      strokes: [{ mode: "pen", width: 8, points: [{ x: 0.2, y: 0.3 }] }],
+    });
+    expect(updatedSketch?.revision).toBe(2);
+    expect(updatedSketch?.description).toBe("a cat on a sofa");
+    expect(listSketchProjects()[0].id).toBe(firstSketch.id);
+
+    const sketchGeneration = sketchGenerationStore.createGeneration({
+      id: "sketch-gen-1",
+      workflow: "dreamlite2",
+      prompt: "draw a cat",
+      negativePrompt: "",
+      params: {
+        width: 1024,
+        height: 1024,
+        steps: 20,
+        batch_size: 1,
+        filename_prefix: "dreamlite2",
+      },
+      seed: 7,
+      projectId: firstSketch.id,
+      projectRevision: updatedSketch!.revision,
+    });
+    expect(sketchGeneration).toMatchObject({
+      id: "sketch-gen-1",
+      project_id: firstSketch.id,
+      project_revision: 2,
+      status: "queued",
+    });
+    sketchGenerationStore.updateGenerationProgress("sketch-gen-1", 4, 20, "DreamLite2Edit");
+    expect(getSketchGeneration("sketch-gen-1")?.progress.percent).toBe(20);
+    sketchGenerationStore.completeGeneration("sketch-gen-1", [
+      { filename: "sketch.png", subfolder: "", type: "output", seed: 7 },
+    ]);
+    expect(getSketchProjectDetail(firstSketch.id)?.latest_generation?.images[0].url).toContain(
+      "/api/image?filename=sketch.png",
+    );
+    expect(getGeneration("sketch-gen-1")).toBeUndefined();
+    expect(
+      listGenerations({ limit: 50, offset: 0 }).generations.some(
+        (generation) => generation.id === "sketch-gen-1",
+      ),
+    ).toBe(false);
+
+    expect(deleteSketchProject(firstSketch.id)).toBe(true);
+    expect(getSketchGeneration("sketch-gen-1")).toBeUndefined();
+    expect(getSketchProject(firstSketch.id)).toBeUndefined();
+    expect(listSketchProjects().map((project) => project.id)).toEqual([secondSketch.id]);
   } finally {
     closeDb();
     rmSync(dir, { recursive: true, force: true });

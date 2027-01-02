@@ -3,25 +3,24 @@ import { ComfyUIError, queuePrompt, uploadComfyImage, waitForPrompt, type ComfyG
 import { startComfyProgress } from "./comfyui/progress";
 import { ensureComfyRunning } from "./comfyui/server";
 import {
-  appendGenerationImages,
-  completeGeneration,
-  createGeneration,
-  failGeneration,
-  getGeneration,
-  markGenerationStarted,
-  setGenerationPromptId,
-  updateGenerationProgress,
+  getSketchProject,
+  historyGenerationStore,
+  sketchGenerationStore,
   type Generation,
   type GenerationParams,
+  type GenerationStore,
 } from "./db";
+import type { GenerationCreateInput } from "./db/generationStore";
 import { parseMaskDataUrl } from "./maskImage";
 import { getWorkflow } from "./workflows";
 import { batchSeeds, normalizeInput, resolveParams, ValidationError } from "./workflows/params";
+import { isSketchWorkflow, SketchConflictError } from "./sketch/projects";
 import type { GenerateInput } from "./types";
 import type { GenerateParams, WorkflowPreset } from "./workflows/types";
 
 type ProgressTarget = {
   jobId: string;
+  store: GenerationStore;
   graph: ComfyGraph;
   index: number;
   total: number;
@@ -60,12 +59,17 @@ startComfyProgress((state) => {
     if (target.total === 1) {
       target.value = value;
       target.max = max;
-      updateGenerationProgress(target.jobId, value, max, nodeLabel);
+      target.store.updateGenerationProgress(target.jobId, value, max, nodeLabel);
     } else {
       const aggregate = target.index + (max > 0 ? value / max : 0);
       target.value = aggregate;
       target.max = target.total;
-      updateGenerationProgress(target.jobId, aggregate, target.total, `${batchPrefix}${nodeLabel}`);
+      target.store.updateGenerationProgress(
+        target.jobId,
+        aggregate,
+        target.total,
+        `${batchPrefix}${nodeLabel}`,
+      );
     }
     return;
   }
@@ -74,7 +78,7 @@ startComfyProgress((state) => {
   if (running) {
     const nodeLabel = target.graph[running.node_id]?.class_type ?? running.node_id;
     noteComfyActivity();
-    updateGenerationProgress(
+    target.store.updateGenerationProgress(
       target.jobId,
       target.value,
       target.max,
@@ -114,7 +118,12 @@ function formatError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-async function runGeneration(id: string, preset: WorkflowPreset, params: GenerateParams): Promise<void> {
+async function runGeneration(
+  id: string,
+  preset: WorkflowPreset,
+  params: GenerateParams,
+  store: GenerationStore,
+): Promise<void> {
   let currentIndex = 0;
   let currentSeed = params.seed;
   const { batchSize: total, ...buildParams } = params;
@@ -128,7 +137,7 @@ async function runGeneration(id: string, preset: WorkflowPreset, params: Generat
   try {
     await ensureComfyRunning();
     for (let index = 0; index < seeds.length; index++) {
-      if (!getGeneration(id)) return;
+      if (!store.getGeneration(id)) return;
       currentIndex = index;
       currentSeed = seeds[index];
       const graph = preset.build({ ...buildParams, seed: currentSeed });
@@ -136,36 +145,37 @@ async function runGeneration(id: string, preset: WorkflowPreset, params: Generat
       queued.push({ promptId, index, seed: currentSeed });
       progressTargets.set(promptId, {
         jobId: id,
+        store,
         graph,
         index,
         total,
         value: total > 1 ? index : 0,
         max: total > 1 ? total : 0,
       });
-      setGenerationPromptId(id, promptId);
+      store.setGenerationPromptId(id, promptId);
     }
 
     for (const item of queued) {
-      if (!getGeneration(id)) return;
+      if (!store.getGeneration(id)) return;
       currentIndex = item.index;
       currentSeed = item.seed;
       const result = await waitForPrompt(item.promptId, {
         onStatus: (status) => {
-          if (status === "in_progress") markGenerationStarted(id);
+          if (status === "in_progress") store.markGenerationStarted(id);
         },
       });
       const itemImages = result.images.map((image) => ({ ...image, seed: currentSeed }));
       images.push(...itemImages);
-      appendGenerationImages(id, itemImages);
+      store.appendGenerationImages(id, itemImages);
       if (startedAt === null) startedAt = isoFromMs(result.executionStartTime);
       const itemCompletedAt = isoFromMs(result.executionEndTime);
       if (itemCompletedAt !== null) completedAt = itemCompletedAt;
       progressTargets.delete(item.promptId);
     }
-    completeGeneration(id, images, { startedAt, completedAt });
+    store.completeGeneration(id, images, { startedAt, completedAt });
   } catch (error) {
     const message = formatError(error);
-    failGeneration(
+    store.failGeneration(
       id,
       total > 1 ? `Batch item ${currentIndex + 1}/${total} (seed ${currentSeed}) failed: ${message}` : message,
     );
@@ -175,23 +185,39 @@ async function runGeneration(id: string, preset: WorkflowPreset, params: Generat
   }
 }
 
-export function enqueueGeneration(preset: WorkflowPreset, params: GenerateParams): Generation {
+export type GenerationMeta = {
+  projectId: string;
+  projectRevision: number;
+};
+
+export function enqueueGeneration(
+  preset: WorkflowPreset,
+  params: GenerateParams,
+  store: GenerationStore = historyGenerationStore,
+  meta?: GenerationMeta,
+): Generation {
   noteComfyActivity();
-  const generation = createGeneration({
+  const input: GenerationCreateInput = {
     id: crypto.randomUUID(),
     workflow: preset.id,
     prompt: params.prompt,
     negativePrompt: params.negativePrompt,
     params: toStoredParams(params),
     seed: params.seed,
-  });
+    ...(meta ? { projectId: meta.projectId, projectRevision: meta.projectRevision } : {}),
+  };
+  const generation = store.createGeneration(input);
 
-  void runGeneration(generation.id, preset, params);
+  void runGeneration(generation.id, preset, params, store);
 
   return generation;
 }
 
-export async function submitGeneration(input: GenerateInput): Promise<Generation> {
+export async function submitGeneration(
+  input: GenerateInput,
+  store: GenerationStore = historyGenerationStore,
+  meta?: GenerationMeta,
+): Promise<Generation> {
   const workflowId = input.workflow;
   if (typeof workflowId !== "string" || workflowId.length === 0) {
     throw new ValidationError("workflow is required");
@@ -227,7 +253,51 @@ export async function submitGeneration(input: GenerateInput): Promise<Generation
     }
   }
 
-  return enqueueGeneration(preset, params);
+  return enqueueGeneration(preset, params, store, meta);
+}
+
+export async function submitSketchGeneration(
+  input: GenerateInput & { project_id?: unknown; project_revision?: unknown },
+): Promise<Generation> {
+  if (!isSketchWorkflow(input.workflow)) {
+    throw new ValidationError("Sketch generation only supports dreamlite2 or dreamlite2-mobile");
+  }
+  if (typeof input.project_id !== "string" || input.project_id.length === 0) {
+    throw new ValidationError("project_id is required");
+  }
+  if (
+    typeof input.project_revision !== "number" ||
+    !Number.isInteger(input.project_revision) ||
+    input.project_revision < 1
+  ) {
+    throw new ValidationError("project_revision must be a positive integer");
+  }
+  const project = getSketchProject(input.project_id);
+  if (!project) {
+    throw new ValidationError("Sketch project not found");
+  }
+  if (project.workflow !== input.workflow) {
+    throw new ValidationError("workflow does not match sketch project");
+  }
+  if (project.revision !== input.project_revision) {
+    throw new SketchConflictError("Sketch project has changed; save and retry");
+  }
+  const images = input.input_images;
+  const hasImage = Array.isArray(images) ? images.length > 0 : typeof images === "string" && images.length > 0;
+  if (!hasImage) {
+    throw new ValidationError("Sketch generation requires an input sketch image");
+  }
+  const generationInput: GenerateInput = {
+    ...input,
+    width: project.width,
+    height: project.height,
+  };
+  if (project.seed === null) delete generationInput.seed;
+  else generationInput.seed = project.seed;
+  return submitGeneration(generationInput, sketchGenerationStore, {
+    projectId: project.id,
+    projectRevision: project.revision,
+  });
 }
 
 const IMAGE_DATA_URL = /^data:(image\/(?:png|jpeg|jpg|webp|gif|bmp));base64,([A-Za-z0-9+/=\s]+)$/i;

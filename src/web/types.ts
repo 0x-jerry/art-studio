@@ -32,6 +32,8 @@ export type WorkflowOption = {
 export type Generation = {
   id: string;
   prompt_id: string | null;
+  project_id?: string;
+  project_revision?: number;
   workflow: string;
   prompt: string;
   negative_prompt: string;

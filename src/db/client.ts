@@ -32,6 +32,68 @@ db.run(`
   )
 `);
 db.run("CREATE INDEX IF NOT EXISTS idx_generations_created_at ON generations (created_at DESC)");
+db.run(`
+  CREATE TABLE IF NOT EXISTS sketch_projects (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    workflow TEXT NOT NULL CHECK (workflow IN ('dreamlite2', 'dreamlite2-mobile')),
+    width INTEGER NOT NULL DEFAULT 1024,
+    height INTEGER NOT NULL DEFAULT 1024,
+    seed INTEGER,
+    strokes TEXT NOT NULL DEFAULT '[]',
+    revision INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )
+`);
+function ensureSketchProjectColumns(): void {
+  const columns = db.query("PRAGMA table_info(sketch_projects)").all() as { name: string }[];
+  const names = new Set(columns.map((column) => column.name));
+  if (!names.has("width")) {
+    db.run("ALTER TABLE sketch_projects ADD COLUMN width INTEGER NOT NULL DEFAULT 1024");
+  }
+  if (!names.has("height")) {
+    db.run("ALTER TABLE sketch_projects ADD COLUMN height INTEGER NOT NULL DEFAULT 1024");
+  }
+  if (!names.has("seed")) {
+    db.run("ALTER TABLE sketch_projects ADD COLUMN seed INTEGER");
+  }
+}
+ensureSketchProjectColumns();
+db.run(
+  "CREATE INDEX IF NOT EXISTS idx_sketch_projects_updated_at ON sketch_projects (updated_at DESC)",
+);
+db.run(`
+  CREATE TABLE IF NOT EXISTS sketch_generations (
+    id TEXT PRIMARY KEY,
+    prompt_id TEXT,
+    project_id TEXT NOT NULL,
+    project_revision INTEGER NOT NULL,
+    workflow TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    negative_prompt TEXT NOT NULL DEFAULT '',
+    params TEXT NOT NULL,
+    status TEXT NOT NULL,
+    progress_value REAL NOT NULL DEFAULT 0,
+    progress_max REAL NOT NULL DEFAULT 0,
+    progress_node TEXT,
+    seed INTEGER NOT NULL,
+    images TEXT NOT NULL DEFAULT '[]',
+    error TEXT,
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    completed_at TEXT,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (project_id) REFERENCES sketch_projects(id) ON DELETE CASCADE
+  )
+`);
+db.run(
+  "CREATE INDEX IF NOT EXISTS idx_sketch_generations_created_at ON sketch_generations (created_at DESC)",
+);
+db.run(
+  "CREATE INDEX IF NOT EXISTS idx_sketch_generations_project_created ON sketch_generations (project_id, created_at DESC)",
+);
 
 function createChatTables(): void {
   db.run(`
@@ -139,11 +201,13 @@ migrateChatTablesIfNeeded();
 db.run("UPDATE chat_messages SET status = 'stopped' WHERE status = 'streaming'");
 
 const startupTime = new Date().toISOString();
-db.query(
-  `UPDATE generations
-   SET status = 'failed', error = ?, completed_at = ?, updated_at = ?
-   WHERE status IN ('queued', 'running')`,
-).run("Server restarted before generation finished", startupTime, startupTime);
+for (const table of ["generations", "sketch_generations"] as const) {
+  db.query(
+    `UPDATE ${table}
+     SET status = 'failed', error = ?, completed_at = ?, updated_at = ?
+     WHERE status IN ('queued', 'running')`,
+  ).run("Server restarted before generation finished", startupTime, startupTime);
+}
 
 export function closeDb(): void {
   db.close();

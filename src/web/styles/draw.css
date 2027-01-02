@@ -1,0 +1,546 @@
+.draw-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 340px;
+  align-items: start;
+  gap: 16px;
+  width: 100%;
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 20px clamp(16px, 3vw, 40px) 32px;
+}
+
+.draw-sidebar,
+.draw-panel,
+.draw-workspace {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.draw-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px;
+}
+
+.draw-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.draw-sidebar-head .overline {
+  margin: 0;
+}
+
+.draw-project-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.draw-project-item {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding-right: 4px;
+  border-radius: 10px;
+  transition: background 120ms ease;
+}
+
+.draw-project-item:hover {
+  background: var(--surface-raised);
+}
+
+.draw-project-item.is-active {
+  background: var(--accent-wash);
+}
+
+.draw-project-open {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 4px 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+
+.draw-project-item:hover .draw-project-open,
+.draw-project-item.is-active .draw-project-open {
+  color: var(--ink);
+}
+
+.draw-project-open:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  outline-offset: -2px;
+}
+
+.draw-project-title {
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 550;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.draw-project-meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.draw-project-delete {
+  display: grid;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity 120ms ease,
+    background 120ms ease,
+    color 120ms ease;
+}
+
+.draw-project-item:hover .draw-project-delete,
+.draw-project-item:focus-within .draw-project-delete,
+.draw-project-item.is-active .draw-project-delete {
+  opacity: 1;
+}
+
+.draw-project-delete:hover:not(:disabled) {
+  background: var(--danger-wash);
+  color: var(--danger);
+}
+
+.draw-project-delete:focus-visible {
+  opacity: 1;
+  outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  outline-offset: 1px;
+}
+
+.draw-project-delete:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.draw-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+}
+
+.draw-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 420px;
+  padding: 32px 16px;
+  text-align: center;
+}
+
+.draw-empty-state h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.draw-empty-state .overline {
+  margin: 0;
+}
+
+.draw-canvas-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.draw-tool-group {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.draw-tool {
+  padding: 5px 11px;
+  border: 0;
+  border-radius: calc(var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.draw-tool.is-active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-xs, 0 1px 2px rgb(0 0 0 / 0.08));
+}
+
+.draw-brush {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.draw-brush input[type="range"] {
+  width: 110px;
+  accent-color: var(--ink);
+}
+
+.draw-brush-value {
+  min-width: 20px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.draw-history-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.draw-canvas-wrap {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.sketch-canvas-shell {
+  position: relative;
+  width: 100%;
+  max-width: 760px;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.sketch-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  touch-action: none;
+  cursor: none;
+}
+
+.sketch-canvas[data-tool="erase"] {
+  cursor: none;
+}
+
+.sketch-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: 6px;
+  height: 6px;
+  border: 1px solid #111827;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.85);
+  box-sizing: border-box;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  transition: opacity 80ms ease;
+  will-change: left, top, width, height;
+}
+
+.sketch-cursor.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.sketch-cursor[data-tool="erase"] {
+  border-style: dashed;
+  background: rgb(255 255 255 / 0.75);
+}
+
+.draw-generate-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.draw-auto-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.draw-auto-toggle input {
+  accent-color: var(--ink);
+}
+
+.draw-save-state {
+  min-height: 16px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.draw-generate-bar .button-primary {
+  margin-left: auto;
+}
+
+.draw-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.draw-panel-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.draw-panel-section:last-child {
+  border-bottom: 0;
+}
+
+.draw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.draw-field input,
+.draw-field textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.draw-field textarea {
+  resize: vertical;
+  min-height: 104px;
+}
+
+.draw-field input:focus,
+.draw-field textarea:focus {
+  border-color: var(--line-strong);
+  outline: 2px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  outline-offset: 1px;
+}
+
+.draw-optimize-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.draw-link {
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.draw-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.draw-muted {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.draw-suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.draw-suggestion .overline {
+  margin: 0;
+}
+
+.draw-suggestion-text {
+  margin: 0;
+  max-height: 150px;
+  overflow: auto;
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.draw-suggestion-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.draw-generation-status {
+  min-height: 16px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.draw-result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.draw-result-head .overline {
+  margin: 0;
+}
+
+.draw-stale {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--warning, #d97706) 14%, transparent);
+  color: var(--warning, #b45309);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.draw-result-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+}
+
+.draw-result-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+@media (max-width: 1120px) {
+  .draw-layout {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+
+  .draw-panel {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .draw-layout {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .draw-sidebar {
+    max-height: 190px;
+    overflow: auto;
+  }
+
+  .draw-workspace {
+    padding: 10px;
+  }
+
+  .draw-history-group {
+    margin-left: 0;
+  }
+}
+
+.draw-workflow-trigger {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.draw-workflow-trigger:hover:not(:disabled) {
+  border-color: var(--line-strong);
+}
+
+.draw-workflow-trigger[aria-expanded="true"] {
+  border-color: var(--line-strong);
+  outline: 2px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  outline-offset: 1px;
+}
+
+.draw-size-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.draw-hint {
+  margin: -4px 0 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}

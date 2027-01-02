@@ -46,7 +46,7 @@ test("dreamlite2 builds a base T2I graph with rounded dimensions and model defau
   });
 });
 
-test("dreamlite2 edit uses the first image as source, zero explicit size and edit guidance defaults", () => {
+test("dreamlite2 edit uses the first image as source and honors width and height", () => {
   const graph = graphFor(dreamlite2, {
     prompt: "make it blue",
     seed: 7,
@@ -62,14 +62,24 @@ test("dreamlite2 edit uses the first image as source, zero explicit size and edi
     image: ["img1", 0],
     prompt: "make it blue",
     negative_prompt: "",
-    width: 0,
-    height: 0,
+    width: 1280,
+    height: 736,
     steps: 20,
     text_guidance_scale: 4.0,
     image_guidance_scale: 1.5,
     seed: 7,
   });
   expect(Object.keys(graph).some((id) => id.startsWith("reference_images."))).toBe(false);
+});
+
+test("dreamlite2 edit uses default width and height when omitted", () => {
+  const graph = graphFor(dreamlite2, {
+    prompt: "make it blue",
+    seed: 7,
+    input_images: ["source.png"],
+  });
+  expect(graph["2"].inputs.width).toBe(1024);
+  expect(graph["2"].inputs.height).toBe(1024);
 });
 
 test("dreamlite2 compose wires ordered reference images and honors cfg as text guidance", () => {

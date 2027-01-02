@@ -78,8 +78,8 @@ function buildDreamLite2Graph(transformerName: string, params: WorkflowBuildPara
         image: ["img1", 0],
         prompt: params.prompt,
         negative_prompt: params.negativePrompt,
-        width: 0,
-        height: 0,
+        width: roundUp32(params.width),
+        height: roundUp32(params.height),
         steps: params.steps,
         text_guidance_scale: params.cfg ?? 4.0,
         image_guidance_scale: 1.5,
@@ -98,7 +98,7 @@ export const dreamlite2: WorkflowPreset = {
   id: "dreamlite2",
   name: "DreamLite2 Base",
   description:
-    "DreamLite2 Base text-to-image and instruction editing/compose. Accepts a source image plus up to 8 ordered references; edit output follows a bucket around the source aspect and ignores width/height. cfg sets T2I guidance and edit text guidance (image guidance is fixed at 1.5). No denoise, mask or Steppe. Requires the ComfyUI-DreamLite2 custom node and split component models (transformer plus shared text encoder and VAE); weights are CC BY-NC 4.0 (non-commercial).",
+    "DreamLite2 Base text-to-image and instruction editing/compose. Accepts a source image plus up to 8 ordered references; edit output uses width/height snapped to the nearest model bucket. cfg sets T2I guidance and edit text guidance (image guidance is fixed at 1.5). No denoise, mask or Steppe. Requires the ComfyUI-DreamLite2 custom node and split component models (transformer plus shared text encoder and VAE); weights are CC BY-NC 4.0 (non-commercial).",
   tags: ["t2i", "i2i"],
   maxInputImages: 9,
   supportsDenoise: false,
@@ -121,7 +121,7 @@ export const dreamlite2Mobile: WorkflowPreset = {
   id: "dreamlite2-mobile",
   name: "DreamLite2 Mobile",
   description:
-    "DreamLite2 Mobile CFG-free text-to-image and instruction editing/compose at 4 steps. Accepts a source image plus up to 8 ordered references; edit output follows a bucket around the source aspect and ignores width/height. No denoise, mask or Steppe. Requires the ComfyUI-DreamLite2 custom node and split component models (transformer plus shared text encoder and VAE); weights are CC BY-NC 4.0 (non-commercial).",
+    "DreamLite2 Mobile CFG-free text-to-image and instruction editing/compose at 4 steps. Accepts a source image plus up to 8 ordered references; edit output uses width/height snapped to the nearest model bucket. No denoise, mask or Steppe. Requires the ComfyUI-DreamLite2 custom node and split component models (transformer plus shared text encoder and VAE); weights are CC BY-NC 4.0 (non-commercial).",
   tags: ["t2i", "i2i"],
   maxInputImages: 9,
   supportsDenoise: false,

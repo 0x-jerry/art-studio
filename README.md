@@ -5,7 +5,9 @@ A local creative workspace for generating, editing, and browsing images and vide
 ## Features
 
 - **Gallery** — browse, filter, and inspect generation history, including image and video outputs.
+- **Draw** — sketch on a live canvas (scroll over the canvas to resize the brush) and auto-generate images with `dreamlite2` or `dreamlite2-mobile`, with editable width/height and seed; sketch projects and their generation records are stored separately from Gallery history, and an optional LLM prompt optimizer uses both the sketch image and description to refine prompts.
 - **Chat** — talk to an OpenAI-compatible model that can generate and inspect images with `generate_image` and `read_image` tools. Annotation and mask edit results can be sent directly to the chat composer from the Lightbox.
+- **Settings** — configure the shared OpenAI-compatible LLM provider used by Chat and Draw prompt optimization.
 - **Composer controls** — optionally attach an aspect ratio or pin a specific workflow to a chat turn.
 - **Image and video workflows** — preset-based ComfyUI integrations for text-to-image, image editing (including mask edits), and text/image-to-video.
 - **Local first** — ComfyUI, SQLite history, uploads, and provider settings stay on your machine.
@@ -44,14 +46,14 @@ artstudio stop
 
 ## Chat setup
 
-Open `/chat` and use **Model settings** to configure:
+Open `/settings` (also reachable from **Model settings** on `/chat`) to configure:
 
 - Base URL of an OpenAI-compatible provider
 - Model ID
 - Optional API key
 - Reasoning effort (`Provider default`, `Off`, `Low`, `Medium`, `High`)
 
-Settings are saved server-side in `data/chat-config.json`; the API key is never returned to the browser. Chat attachments are stored under `data/chat-uploads` by default.
+Settings are saved server-side in `data/chat-config.json` and shared by Chat and Draw; the API key is never returned to the browser. Chat attachments are stored under `data/chat-uploads` by default.
 
 In the chat composer:
 
@@ -141,6 +143,11 @@ Use `wan22-5b`; without `input_images` it is text-to-video, and with one input i
 | POST | `/api/chat` | Start a background chat turn |
 | POST | `/api/chat/conversations/:id/stop` | Stop the active chat turn |
 | POST | `/api/chat/images` | Upload chat image attachments |
+| GET/POST | `/api/sketch/projects` | List or create sketch projects |
+| GET/PUT/DELETE | `/api/sketch/projects/:id` | Read, save, or delete a sketch project |
+| POST | `/api/sketch/generate` | Queue a sketch generation (revision-checked) |
+| GET | `/api/sketch/generations/:id` | Poll a sketch generation |
+| POST | `/api/sketch/optimize-prompt` | Rewrite a sketch description with the configured LLM |
 
 Chat endpoints are same-origin only. See `AGENTS.md` for the full request schemas and limits.
 

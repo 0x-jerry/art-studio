@@ -1,16 +1,11 @@
+import { Link } from "react-router";
+
 export interface ChatToolbarProps {
-  configOpen: boolean;
   newChatDisabled: boolean;
-  onToggleConfig: () => void;
   onNewChat: () => void;
 }
 
-export function ChatToolbar({
-  configOpen,
-  newChatDisabled,
-  onToggleConfig,
-  onNewChat,
-}: ChatToolbarProps) {
+export function ChatToolbar({ newChatDisabled, onNewChat }: ChatToolbarProps) {
   return (
     <div className="chat-toolbar">
       <div>
@@ -18,14 +13,9 @@ export function ChatToolbar({
         <h1>Chat</h1>
       </div>
       <div className="chat-toolbar-actions">
-        <button
-          className="button button-secondary button-small"
-          type="button"
-          aria-expanded={configOpen}
-          onClick={onToggleConfig}
-        >
+        <Link className="button button-secondary button-small" to="/settings">
           Model settings
-        </button>
+        </Link>
         <button
           className="button button-secondary button-small"
           type="button"

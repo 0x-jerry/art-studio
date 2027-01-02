@@ -1,0 +1,130 @@
+.settings-page {
+  min-height: 100vh;
+}
+
+.settings-main {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 32px clamp(16px, 3vw, 40px) 56px;
+}
+
+.settings-head {
+  margin-bottom: 22px;
+}
+
+.settings-head .overline {
+  margin: 0 0 4px;
+}
+
+.settings-head h1 {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: clamp(28px, 4vw, 40px);
+  letter-spacing: -0.02em;
+}
+
+.settings-copy {
+  max-width: 640px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.settings-card {
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.settings-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.settings-card-head .overline {
+  margin: 0 0 2px;
+}
+
+.settings-card-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.settings-status {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.settings-status.is-configured {
+  border-color: color-mix(in srgb, var(--success) 35%, transparent);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+  color: var(--success);
+}
+
+.settings-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin: 12px 0 16px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.settings-summary strong {
+  color: var(--ink-soft);
+}
+
+.llm-settings-form {
+  padding: 0;
+}
+
+.settings-alert {
+  margin: 12px 0;
+}
+
+.settings-save-status {
+  min-height: 18px;
+  margin: 10px 0 0;
+  color: var(--success);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.settings-muted {
+  margin: 12px 0 0;
+  color: var(--muted);
+}
+
+.settings-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+@media (max-width: 640px) {
+  .settings-main {
+    padding-top: 22px;
+  }
+
+  .settings-card {
+    padding: 16px;
+  }
+
+  .settings-card-head {
+    flex-direction: column;
+  }
+}

@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
-import { ChatConfigPanel } from "../components/ChatConfigPanel";
+import { Link, useLocation, useNavigate } from "react-router";
 import { ChatDeleteDialog } from "../components/ChatDeleteDialog";
 import { ChatHistory } from "../components/ChatHistory";
 import { ChatSession } from "../components/ChatSession";
 import { ChatToolbar } from "../components/ChatToolbar";
 import { Topbar } from "../components/Topbar";
 import { useAppChrome } from "../hooks/useAppChrome";
-import { useChatConfig } from "../hooks/useChatConfig";
+import { useLlmConfig } from "../hooks/useLlmConfig";
 import { useWorkflows } from "../hooks/useWorkflows";
 import {
   deleteChatConversation,
@@ -43,16 +42,9 @@ export function ChatPage() {
   const navigate = useNavigate();
   const {
     config,
-    configError,
-    configOpen,
-    configSaving,
-    configSaveError,
-    saveConfig,
-    openConfigPanel,
-    toggleConfigPanel,
-    closeConfigPanel,
+    error: configError,
     reloadConfig,
-  } = useChatConfig();
+  } = useLlmConfig();
 
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -234,13 +226,11 @@ export function ChatPage() {
 
             <div className="chat-shell">
               <ChatToolbar
-                configOpen={configOpen}
                 newChatDisabled={
                   historyUnavailable ||
                   !activeConversation ||
                   activeConversation.messages.length === 0
                 }
-                onToggleConfig={toggleConfigPanel}
                 onNewChat={newChat}
               />
 
@@ -256,26 +246,13 @@ export function ChatPage() {
                   </button>
                 </div>
               )}
-              {config && !config.configured && !configOpen && (
+              {config && !config.configured && (
                 <div className="inline-alert chat-notice" role="status">
                   <span>Chat needs an OpenAI-compatible model.</span>
-                  <button
-                    className="button button-small button-secondary"
-                    type="button"
-                    onClick={openConfigPanel}
-                  >
+                  <Link className="button button-small button-secondary" to="/settings">
                     Configure
-                  </button>
+                  </Link>
                 </div>
-              )}
-              {config && configOpen && (
-                <ChatConfigPanel
-                  config={config}
-                  saving={configSaving}
-                  error={configSaveError}
-                  onSave={(input) => void saveConfig(input)}
-                  onClose={closeConfigPanel}
-                />
               )}
               {historyActionError && (
                 <div className="inline-alert inline-alert-danger chat-notice" role="alert">

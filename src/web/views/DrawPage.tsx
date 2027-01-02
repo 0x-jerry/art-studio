@@ -89,6 +89,7 @@ export function DrawPage() {
     workflow: projectApi.workflow,
     strokes: projectApi.strokes,
     direction: optimizeDirection,
+    aspectRatio: projectApi.aspectRatio,
   });
 
   const [tool, setTool] = useState<SketchTool>("pen");

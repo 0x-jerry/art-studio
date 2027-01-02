@@ -35,6 +35,13 @@ test("validates prompt optimization input", () => {
   expect(() =>
     validatePromptOptimizeInput({ description: "x", direction: "y".repeat(2001) }),
   ).toThrow(SketchValidationError);
+  expect(validatePromptOptimizeInput({ description: "a cat", aspect_ratio: "16:9" })).toEqual({
+    description: "a cat",
+    aspect_ratio: "16:9",
+  });
+  expect(() => validatePromptOptimizeInput({ description: "x", aspect_ratio: "5:4" })).toThrow(
+    SketchValidationError,
+  );
   expect(() => validatePromptOptimizeInput({ description: "   " })).toThrow(SketchValidationError);
   expect(() => validatePromptOptimizeInput({ description: "x", workflow: "qwen-turbo" })).toThrow(
     SketchValidationError,
@@ -54,6 +61,7 @@ test("normalizes code-fenced output and rejects empty or overly long output", ()
   expect(() => normalizeOptimizedPrompt("x".repeat(4001))).toThrow(PromptOptimizerError);
   expect(buildOptimizationSystemPrompt("dreamlite2-mobile")).toContain("DreamLite2 Mobile");
   expect(buildOptimizationSystemPrompt("dreamlite2", "warm sunset")).toContain("warm sunset");
+  expect(buildOptimizationSystemPrompt("dreamlite2", undefined, "16:9")).toContain("16:9");
 });
 
 test("returns 503 without config and calls the model once with normalized output", async () => {
@@ -71,14 +79,23 @@ test("returns 503 without config and calls the model once with normalized output
     let calls = 0;
     const sketch = "data:image/png;base64,iVBORw0KGgo=";
     const result = await optimizeSketchPrompt(
-      { description: "a cat", workflow: "dreamlite2", sketch, direction: "warm sunset" },
+      {
+        description: "a cat",
+        workflow: "dreamlite2",
+        sketch,
+        direction: "warm sunset",
+        aspect_ratio: "16:9",
+      },
       {
         configPath: path,
         generate: async (options) => {
           calls++;
-          expect(options.prompt).toBe("a cat");
+          expect(options.prompt).toContain("a cat");
+          expect(options.prompt).toContain("16:9");
+          expect(options.prompt).toContain("1280×720");
           expect(options.sketch).toBe(sketch);
           expect(options.system).toContain("warm sunset");
+          expect(options.system).toContain("16:9");
           expect(options.maxOutputTokens).toBe(1200);
           return { text: "```\nA fluffy cat on a sofa, soft light\n```" };
         },

@@ -7,9 +7,12 @@ import {
 } from "../chat/config";
 import type { ReasoningEffort } from "../chat/protocol";
 import {
+  isSketchAspectRatio,
   isSketchWorkflow,
   MAX_SKETCH_DESCRIPTION,
   SketchValidationError,
+  sketchAspectRatioDimensions,
+  type SketchAspectRatio,
   type SketchWorkflowId,
 } from "./projects";
 
@@ -34,6 +37,7 @@ export type PromptOptimizeInput = {
   workflow?: SketchWorkflowId;
   sketch?: string;
   direction?: string;
+  aspect_ratio?: SketchAspectRatio;
 };
 
 export type PromptGenerateFn = (options: {
@@ -94,6 +98,9 @@ export function validatePromptOptimizeInput(body: unknown): PromptOptimizeInput 
     throw new SketchValidationError("workflow must be dreamlite2 or dreamlite2-mobile");
   }
   const sketch = normalizeSketchDataUrl(body.sketch);
+  if (body.aspect_ratio !== undefined && !isSketchAspectRatio(body.aspect_ratio)) {
+    throw new SketchValidationError("aspect_ratio must be a supported aspect ratio");
+  }
   let direction: string | undefined;
   if (body.direction !== undefined && body.direction !== null) {
     if (typeof body.direction !== "string") {
@@ -111,12 +118,14 @@ export function validatePromptOptimizeInput(body: unknown): PromptOptimizeInput 
     ...(isSketchWorkflow(body.workflow) ? { workflow: body.workflow } : {}),
     ...(sketch ? { sketch } : {}),
     ...(direction ? { direction } : {}),
+    ...(isSketchAspectRatio(body.aspect_ratio) ? { aspect_ratio: body.aspect_ratio } : {}),
   };
 }
 
 export function buildOptimizationSystemPrompt(
   workflow?: SketchWorkflowId,
   direction?: string,
+  aspectRatio?: SketchAspectRatio,
 ): string {
   const model = workflow === "dreamlite2-mobile" ? "DreamLite2 Mobile" : "DreamLite2";
   return [
@@ -127,6 +136,11 @@ export function buildOptimizationSystemPrompt(
     ...(direction
       ? [
           `The user also gave this optimization direction; follow it unless it conflicts with the rules above: ${direction}`,
+        ]
+      : []),
+    ...(aspectRatio
+      ? [
+          `The target image aspect ratio is ${aspectRatio}. Keep that aspect ratio and composition in the optimized prompt and mention the aspect ratio in the description.`,
         ]
       : []),
     "Reply with only the prompt text. Do not use Markdown, code fences, quotes, labels, or explanations.",
@@ -203,10 +217,16 @@ export async function optimizeSketchPrompt(
   const generate = options.generate ?? defaultGenerate;
   let text: string;
   try {
+    const aspectRatioText = input.aspect_ratio
+      ? (() => {
+          const { width, height } = sketchAspectRatioDimensions(input.aspect_ratio);
+          return `\n\nImage aspect ratio: ${input.aspect_ratio} (${width}×${height})`;
+        })()
+      : "";
     const result = await generate({
       model: createChatModel(config),
-      system: buildOptimizationSystemPrompt(input.workflow, input.direction),
-      prompt: input.description,
+      system: buildOptimizationSystemPrompt(input.workflow, input.direction, input.aspect_ratio),
+      prompt: `${input.description}${aspectRatioText}`,
       ...(input.sketch ? { sketch: input.sketch } : {}),
       abortSignal: signal,
       maxOutputTokens: 1200,

@@ -1,4 +1,5 @@
 import type { Generation } from "../types";
+import type { SketchAspectRatio } from "../../sketch/projects";
 import { submitGenerationRequest, waitForGeneration } from "../generation/api";
 import {
   buildSketchPayload,
@@ -54,6 +55,7 @@ export async function optimizeSketchPrompt(
   description: string,
   workflow: SketchWorkflowId,
   sketchDataUrl: string,
+  aspectRatio: SketchAspectRatio,
   direction: string,
   signal?: AbortSignal,
 ): Promise<string> {
@@ -64,6 +66,7 @@ export async function optimizeSketchPrompt(
       description,
       workflow,
       sketch: sketchDataUrl,
+      aspect_ratio: aspectRatio,
       ...(direction ? { direction } : {}),
     }),
     signal,

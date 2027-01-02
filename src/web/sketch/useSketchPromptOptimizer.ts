@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SketchStroke, SketchWorkflowId } from "../../sketch/projects";
+import type { SketchAspectRatio, SketchStroke, SketchWorkflowId } from "../../sketch/projects";
 import { optimizeSketchPrompt } from "./api";
 import { exportSketchPng, sketchHasInk } from "./index";
 
@@ -15,8 +15,9 @@ export function useSketchPromptOptimizer(input: {
   workflow: SketchWorkflowId;
   strokes: readonly SketchStroke[];
   direction: string;
+  aspectRatio: SketchAspectRatio;
 }) {
-  const { projectId, description, workflow, strokes, direction } = input;
+  const { projectId, description, workflow, strokes, direction, aspectRatio } = input;
   const [status, setStatus] = useState<PromptOptimizerStatus>("idle");
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +37,7 @@ export function useSketchPromptOptimizer(input: {
     setStatus("idle");
     setSuggestion(null);
     setError(null);
-  }, [projectId, description, strokes, workflow, direction]);
+  }, [projectId, description, strokes, workflow, direction, aspectRatio]);
 
   useEffect(() => {
     return () => {
@@ -69,6 +70,7 @@ export function useSketchPromptOptimizer(input: {
         text,
         workflow,
         sketchDataUrl,
+        aspectRatio,
         direction.trim(),
         controller.signal,
       );
@@ -82,7 +84,7 @@ export function useSketchPromptOptimizer(input: {
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null;
     }
-  }, [description, strokes, workflow, direction]);
+  }, [description, strokes, workflow, direction, aspectRatio]);
 
   return {
     status,

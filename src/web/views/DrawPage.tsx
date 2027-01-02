@@ -325,6 +325,15 @@ export function DrawPage() {
               <div className="draw-panel-section draw-result">
                 <div className="draw-result-head">
                   <p className="overline">Latest result</p>
+                  {isGenerating && (
+                    <span className="draw-generation-status" role="status" aria-live="polite">
+                      {generation.status === "queued" && "Queued for generation..."}
+                      {generation.status === "running" &&
+                        (generation.progress
+                          ? `Generating... ${Math.round(generation.progress.percent)}%`
+                          : "Generating...")}
+                    </span>
+                  )}
                   {generation.isStale && !isGenerating && (
                     <span className="draw-stale">Sketch changed</span>
                   )}
@@ -517,13 +526,6 @@ export function DrawPage() {
                   />
                 </label>
                 <p className="draw-hint">Leave seed blank to pick a random seed for each run.</p>
-                <div className="draw-generation-status" role="status" aria-live="polite">
-                  {generation.status === "queued" && "Queued for generation..."}
-                  {generation.status === "running" &&
-                    (generation.progress
-                      ? `Generating... ${Math.round(generation.progress.percent)}%`
-                      : "Generating...")}
-                </div>
                 {generation.error && (
                   <p className="draw-error" role="alert">
                     {generation.error}
